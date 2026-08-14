@@ -2,9 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import {
-  User,
   UserRound,
   Contact,
   Play,
@@ -16,7 +14,6 @@ import {
   Volume2,
   VolumeX,
   Camera,
-  Lock,
   Eye,
   EyeOff,
   ImagePlus,
@@ -42,10 +39,10 @@ import {
 import { cravatarUrl } from "@/lib/avatar";
 import { getGlobalAudio } from "@/lib/global-audio";
 import { useMusicPlayer } from "@/lib/music-player-store";
-import { Post, MUSIC_PLUGIN_LABELS, type PostLocation, type PostImage, type PostVideo, type PostDouban } from "@/lib/mock-data";
+import { Post, MUSIC_PLUGIN_LABELS, type MusicSearchItem, type PostLocation, type PostImage, type PostVideo, type PostDouban } from "@/lib/mock-data";
 import { isLivePhoto, getImageSrc } from "@/lib/post-image";
 import { uploadImage, toHttps } from "@/lib/upload";
-import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
+import { getImageUrl } from "@/lib/site-settings-store";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import RichTextEditor from "./RichTextEditor";
 import LazyImage from "./LazyImage";
@@ -56,17 +53,12 @@ import MediaPicker, { type PickerMediaItem } from "./MediaPicker";
 import DoubanPicker from "./DoubanPicker";
 import DoubanEmbedCard from "./article/DoubanEmbedCard";
 import DoubanSidebar from "./DoubanSidebar";
+import AiResultDialog from "./ai/AiResultDialog";
+import { plainTextToParagraphHtml, protectRichHtml, restoreProtectedHtml, streamAiGeneration } from "@/lib/ai-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
-const AUDIO_BASE = API_URL.replace("/api", "");
-
 /** 插件 platform 名 → 对应的真实音乐平台名（复用 mock-data 统一口径） */
 const PLATFORM_MAP = MUSIC_PLUGIN_LABELS;
-
-function toAbsolute(url: string): string {
-  if (!url || typeof url !== "string") return "";
-  return url.startsWith("http") ? url : `${AUDIO_BASE}${url}`;
-}
 
 interface TopBarProps {
   coverHeight?: number;
@@ -129,8 +121,7 @@ export interface LoggedInUser {
 }
 
 export default function TopBar({ coverHeight = 300 }: TopBarProps) {
-  const router = useRouter();
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const [, setScrollProgress] = useState(0);
   const [bgAlpha, setBgAlpha] = useState(0);
   const [showFriends, setShowFriends] = useState(false);
   const [friendsTab, setFriendsTab] = useState<"friends" | "douban" | "rss">("friends");
@@ -152,7 +143,6 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
 
   // Music player — 从全局 store 读取状态（由 GlobalMusicManager 管理）
   const isPlaying = useMusicPlayer((s) => s.isPlaying);
-  const isLoading = useMusicPlayer((s) => s.isLoading);
   const switching = useMusicPlayer((s) => s.switching);
   const musicUrl = useMusicPlayer((s) => s.musicUrl);
   const musicName = useMusicPlayer((s) => s.musicName);
@@ -607,6 +597,18 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
             </button>
             )}
 
+            {/* 登录 — 移动端顶栏直接入口（未登录时显示） */}
+            {!loggedIn && (
+              <button
+                type="button"
+                onClick={() => setShowLogin(true)}
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors md:hidden ${iconClass}`}
+                aria-label="登录"
+              >
+                <UserRound className="h-[18px] w-[18px]" />
+              </button>
+            )}
+
             {/* Camera (发布动态) — 移动端最右侧，仅登录后显示 */}
             {loggedIn && (
               <button
@@ -989,9 +991,6 @@ export function LoginModal({
     }
   };
 
-  const faviconUrl = useSiteSettings((s) => s.faviconUrl);
-  const siteName = useSiteSettings((s) => s.siteName);
-  const resolvedIcon = faviconUrl ? getImageUrl(faviconUrl) : "";
   const canSubmit = account.trim().length > 0 && password.trim().length > 0;
 
   if (typeof document === "undefined") return null;
@@ -1128,7 +1127,7 @@ export function PublishModal({
     musicId?: string;
     songmid?: string;
     /** 插件特定字段（songmid/hash/bvid ...），透传给后端 stream/lyric */
-    extra?: Record<string, any>;
+    extra?: Record<string, unknown>;
     /** LRC 歌词文本（上传歌曲） */
     lrc?: string;
   } | null>(editPost?.music ?? null);
@@ -1161,7 +1160,7 @@ export function PublishModal({
   const [musicPlugins, setMusicPlugins] = useState<{ platform: string; name: string; primaryKey?: string[] }[]>([]);
   const [selectedPlatform, setSelectedPlatform] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<MusicSearchItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadingMusic, setLoadingMusic] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
@@ -1184,6 +1183,62 @@ export function PublishModal({
   const [commentsDisabled, setCommentsDisabled] = useState(editPost?.commentsDisabled ?? false);
   // 作为广告发布：勾选后该动态以广告形式展示
   const [isAd, setIsAd] = useState(!!editPost?.isAd);
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [aiOriginal, setAiOriginal] = useState("");
+  const [aiResult, setAiResult] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const aiControllerRef = useRef<AbortController | null>(null);
+  const aiSnapshotRef = useRef("");
+  const aiFragmentsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    fetch(`${API_URL}/ai/status`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => setAiAvailable(!!data?.available))
+      .catch(() => setAiAvailable(false));
+  }, [token]);
+
+  const handleAiPolish = async () => {
+    const protectedContent = protectRichHtml(content);
+    if (!protectedContent.text.trim()) {
+      setError("请先输入需要润色的想法");
+      return;
+    }
+    aiSnapshotRef.current = content;
+    aiFragmentsRef.current = protectedContent.fragments;
+    setAiOriginal(protectedContent.text);
+    setAiResult("");
+    setAiError("");
+    setAiDialogOpen(true);
+    setAiGenerating(true);
+    const controller = new AbortController();
+    aiControllerRef.current = controller;
+    try {
+      await streamAiGeneration(
+        { mode: "moment_polish", content: protectedContent.text },
+        { signal: controller.signal, onDelta: (text) => setAiResult((prev) => prev + text) }
+      );
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") setAiError(err instanceof Error ? err.message : "AI 润色失败");
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const applyAiPolish = () => {
+    if (content !== aiSnapshotRef.current) {
+      setAiError("正文在生成期间已被修改。为避免覆盖新内容，请重新生成");
+      return;
+    }
+    try {
+      setContent(restoreProtectedHtml(aiResult, aiFragmentsRef.current, plainTextToParagraphHtml));
+      setAiDialogOpen(false);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "应用结果失败");
+    }
+  };
 
   const uploadOne = async (
     file: File,
@@ -1420,7 +1475,7 @@ export function PublishModal({
 
   // 选中搜索结果：调 preview 获取播放地址，歌曲信息优先用搜索结果
   // 搜索结果返回完整 IMusicItem（含 songmid/hash/bvid 等插件字段），全部透传给后端
-  const handlePickSong = async (item: any) => {
+  const handlePickSong = async (item: MusicSearchItem) => {
     setLoadingMusic(true);
     setError("");
     try {
@@ -1428,7 +1483,7 @@ export function PublishModal({
       const standardFields = new Set([
         "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
       ]);
-      const extra: Record<string, any> = {};
+      const extra: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(item)) {
         if (!standardFields.has(k) && v != null && v !== "") {
           extra[k] = v;
@@ -1515,8 +1570,8 @@ export function PublishModal({
     try {
       const url = await uploadImage(file, token);
       setCustomMusicCover(url);
-    } catch (e: any) {
-      setError(e.message || "封面上传失败");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "封面上传失败");
     } finally {
       setUploadingCover(false);
     }
@@ -1722,6 +1777,8 @@ export function PublishModal({
           linkCardLoading={linkCardLoading}
           hasLinkCard={!!linkCard}
           onDouban={() => setShowDoubanPicker(true)}
+          onAiPolish={aiAvailable ? handleAiPolish : undefined}
+          aiDisabled={aiGenerating}
         />
 
         {/* Image grid - 微信风格 3 列网格 */}
@@ -1916,7 +1973,7 @@ export function PublishModal({
                               : "cursor-pointer hover:opacity-80 active:scale-95"
                           }`}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          { }
                           <img
                             src={fullUrl}
                             alt=""
@@ -2374,6 +2431,17 @@ export function PublishModal({
           </p>
         )}
       </div>
+      <AiResultDialog
+        open={aiDialogOpen}
+        title="AI 润色动态"
+        original={aiOriginal}
+        result={aiResult}
+        generating={aiGenerating}
+        error={aiError}
+        onCancel={() => { aiControllerRef.current?.abort(); setAiDialogOpen(false); }}
+        onStop={() => aiControllerRef.current?.abort()}
+        onApply={applyAiPolish}
+      />
 
       {/* ===== Music Panel (search + upload) ===== */}
       {showMusicPanel && (

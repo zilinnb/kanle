@@ -168,20 +168,6 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
     }
   };
 
-  const collapse = () => {
-    if (!user?.token) return;
-    setPage(1);
-    fetch(`${API_URL}/notifications?page=1&limit=5`, {
-      headers: { Authorization: `Bearer ${user.token}` },
-    })
-      .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
-      .then((data) => {
-        setItems(Array.isArray(data.data) ? data.data : []);
-        setHasMore(data.pagination?.hasMore || false);
-      })
-      .catch(() => {});
-  };
-
   // IntersectionObserver：滚动到底部自动加载更多
   useEffect(() => {
     if (!sentinelRef.current) return;
@@ -196,32 +182,6 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMore, page, loading, open]);
-
-  // sidebar 模式：列表可见 2 秒后自动标记已读（把当前可见通知 ID 全部加入已读集合）
-  useEffect(() => {
-    if (variant === "sidebar" && mounted && items.length > 0) {
-      const timer = setTimeout(() => {
-        const now = Date.now();
-        setLastReadAt(now);
-        localStorage.setItem("notifications_last_read", String(now));
-        setReadIds((prev) => {
-          const next = new Set(prev);
-          let changed = false;
-          items.forEach((n) => {
-            if (!next.has(n.id)) {
-              next.add(n.id);
-              changed = true;
-            }
-          });
-          if (changed) {
-            localStorage.setItem("notifications_read_ids", JSON.stringify([...next]));
-          }
-          return changed ? next : prev;
-        });
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [variant, mounted, items.length, items]);
 
   // 未登录不显示
   if (!mounted || !user?.isLoggedIn) return null;
@@ -320,7 +280,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
                   className="flex w-full items-start gap-2 rounded-lg px-1.5 py-2 text-left transition-colors hover:bg-wechat-hover dark:hover:bg-white/5"
                 >
                   <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-[6px] bg-wechat-bubble">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    { }
                     <img
                       src={actorAvatarUrl(n.actorEmail || "", n.actor, 64)}
                       alt={n.actor}
@@ -407,7 +367,8 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
   }
 
   // ====== Mobile 模式：按钮 + 弹窗（仅有未读消息时显示入口） ======
-  if (!loading && (items.length === 0 || unreadCount === 0)) return null;
+  // 请求完成并确认有未读消息后才显示入口，避免加载期间闪现“消息”按钮。
+  if (loading || items.length === 0 || unreadCount === 0) return null;
 
   const handleOpen = () => setOpen(true);
   const { closing, handleClose } = notifExit;
@@ -479,7 +440,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
                         >
                           {/* 头像 */}
                           <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-[8px] bg-wechat-bubble">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            { }
                             <img
                               src={actorAvatarUrl(n.actorEmail || "", n.actor, 80)}
                               alt={n.actor}

@@ -2,7 +2,7 @@ import { Heart } from "lucide-react";
 import { useState } from "react";
 import { Comment, formatCommentTime } from "@/lib/mock-data";
 import { renderTextWithEmoji } from "@/lib/emoji";
-import { cravatarUrl, actorAvatarUrl } from "@/lib/avatar";
+import { cravatarUrl, actorAvatarUrl, resolveAvatar } from "@/lib/avatar";
 
 type LikeInfo = { name: string; email?: string };
 
@@ -51,6 +51,7 @@ function likeAvatarUrl(like: LikeInfo, size = 40, nameToEmail?: Map<string, stri
 }
 
 function commentAvatarUrl(comment: Comment, size = 56): string {
+  if (comment.avatar) return resolveAvatar(comment.avatar, comment.email || comment.author, size);
   if (comment.email) return cravatarUrl(comment.email, size);
   return actorAvatarUrl("", comment.author, size);
 }
@@ -159,7 +160,7 @@ export default function InteractionBubble({
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
             <Heart className="h-4 w-4 shrink-0 text-wechat-nickname" />
             {displayLikes.map((like, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
+
               <img
                 key={`${like.name}-${i}`}
                 src={likeAvatarUrl(like, 48, nameToEmail)}
@@ -186,7 +187,7 @@ export default function InteractionBubble({
             {displayedComments.map((comment) => {
               return (
                 <li key={comment.id} id={`comment-${comment.id}`} className="break-all scroll-mt-20 flex items-start gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  { }
                   <img
                     src={commentAvatarUrl(comment, 64)}
                     alt={comment.author}

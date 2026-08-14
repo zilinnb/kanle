@@ -11,6 +11,8 @@ export interface Comment {
   id: string;
   author: string;
   email?: string;
+  avatar?: string;
+  source?: "visitor" | "admin" | "ai";
   website?: string;
   replyTo?: string;
   /** 被回复评论的 ID（新数据有值，旧数据为空 — 需 fallback 到 replyTo author name 查找） */
@@ -25,6 +27,8 @@ export interface Comment {
   isAuthor?: boolean;
   /** 评论发布者的省份（IP 反查得到，仅显示用） */
   region?: string;
+  /** 公开接口只返回 published；提交响应会携带状态用于兼容审核流程。 */
+  status?: "pending" | "draft" | "published" | "rejected";
 }
 
 export interface PostMusic {
@@ -42,11 +46,26 @@ export interface PostMusic {
    * 插件特定字段对象（songmid/hash/bvid/cid 等），透传给后端插件 getMediaSource/getLyric。
    * 对齐洛水 IMusicItem 全字段方案：搜索→存储→播放全程保留插件字段。
    */
-  extra?: Record<string, any>;
+  extra?: Record<string, unknown>;
   /** LRC 歌词文本（上传歌曲时由用户编辑/标记，播放时客户端解析） */
   lrc?: string;
   /** 进入文章详情页时是否自动播放此音乐 */
   autoplay?: boolean;
+}
+
+/** MusicFree 插件搜索结果；标准字段之外的插件字段会原样透传。 */
+export interface MusicSearchItem {
+  id?: string | number;
+  platform?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  artwork?: string;
+  url?: string;
+  lrc?: string;
+  rawLrc?: string;
+  duration?: number;
+  [key: string]: unknown;
 }
 
 export interface LinkCard {
@@ -134,6 +153,14 @@ export interface Post {
   meLiked?: boolean;
   /** 阅读量（文章详情页客户端 fetch ?view=1 时递增） */
   viewCount?: number;
+  aiCommentJob?: {
+    status: "queued" | "running" | "succeeded" | "failed" | "skipped";
+    attempts: number;
+    lastError: string;
+    fallbackReason: string;
+    publishMode: "draft" | "published";
+    resultCommentId?: string | null;
+  } | null;
 }
 
 // Cravatar avatar URL. Each nickname gets a stable MD5 hash so Cravatar returns
