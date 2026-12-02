@@ -9,9 +9,9 @@ kanle 的前端独立部署镜像，用于把 Next.js 前端放到 **腾讯 Edge
 ```text
 用户浏览器
    │
-   ├── 页面 / SSR / 静态资源 ──> EdgeOne Pages
+   ├── 页面 / SSR / 静态资源 ──> EdgeOne Pages（kanle.net）
    │
-   └── /api、/uploads、音视频 ──> 你的后端服务器（如 https://kanle.net）
+   └── /api、/uploads、音视频 ──> 服务器（admin.kanle.net）
 ```
 
 前端负责：
@@ -52,10 +52,10 @@ kanle 的前端独立部署镜像，用于把 Next.js 前端放到 **腾讯 Edge
 
 | 变量 | 说明 | 示例 |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | 浏览器请求后端的完整地址 | `https://kanle.net/api` |
-| `NEXT_PUBLIC_BACKEND_ORIGIN` | 后端域名，用于 `/uploads` 媒体 | `https://kanle.net` |
-| `BACKEND_URL` | SSR / EdgeOne 服务端访问后端 | `https://kanle.net` |
-| `NEXT_PUBLIC_SITE_URL` | 前端最终域名 | `https://kanle.edgeone.app` |
+| `NEXT_PUBLIC_API_URL` | 浏览器请求后端的完整地址 | `https://admin.kanle.net/api` |
+| `NEXT_PUBLIC_BACKEND_ORIGIN` | 后端域名，用于 `/uploads` 媒体 | `https://admin.kanle.net` |
+| `BACKEND_URL` | SSR / EdgeOne 服务端访问后端 | `https://admin.kanle.net` |
+| `NEXT_PUBLIC_SITE_URL` | 前端最终域名 | `https://kanle.net` |
 | `NEXT_PUBLIC_REVALIDATE_SECRET` | 与后端一致 | 随机字符串 |
 | `REVALIDATE_SECRET` | 与后端一致 | 随机字符串 |
 
@@ -67,7 +67,7 @@ kanle 的前端独立部署镜像，用于把 Next.js 前端放到 **腾讯 Edge
 
 ```dotenv
 # 多个域名用英文逗号分隔
-CLIENT_URL=https://kanle.net,https://你的-edgeone-域名
+CLIENT_URL=https://kanle.net,https://kanle-dpehffzhb0b6b.edgeone.cool
 
 # 跨域部署必须启用 SameSite=None; Secure
 COOKIE_SAME_SITE=none
@@ -87,22 +87,38 @@ pm2 restart kanle-backend --update-env
 
 ### 4. 绑定自定义域名
 
-在 EdgeOne 域名管理里绑定：
+最终结构：
 
 ```text
-www.kanle.net
-或
-edge.kanle.net
+kanle.net          → EdgeOne 前端
+admin.kanle.net    → 服务器后端（A 记录 175.178.109.65）
 ```
 
-然后把：
+在 DNSPod / 域名服务商添加：
 
-- `NEXT_PUBLIC_SITE_URL`
-- 后台「站点设置 → 域名」
+```text
+admin.kanle.net    A      175.178.109.65
+kanle.net          CNAME  使用 EdgeOne 控制台给出的 CNAME 目标
+```
 
-改成新的前端域名。
+`kanle.net` 的 CNAME 目标请以 EdgeOne 控制台显示为准；如果服务商不支持根域名 CNAME，使用 EdgeOne 给出的 A 记录或 CNAME 扁平化方案。
 
-如果希望 `kanle.net` 直接访问前端，可以把 `kanle.net` 的 DNS 指向 EdgeOne；后端继续保留 `api.kanle.net` 或 `kanle.net/api`，按实际 DNS 调整环境变量。
+切换顺序很重要：
+
+1. 先添加 `admin.kanle.net` A 记录
+2. 给 `admin.kanle.net` 签发 SSL 证书
+3. 验证 `https://admin.kanle.net/api/settings` 正常
+4. EdgeOne 环境变量改成 `https://admin.kanle.net`
+5. 最后再把 `kanle.net` 切到 EdgeOne
+
+不要在 `admin.kanle.net` 还没 HTTPS 时就切 `kanle.net`，否则前端和后端会一起不可用。
+
+后台「站点设置 → 域名」保持：
+
+```text
+https://kanle.net
+```
+
 
 ## 媒体和上传怎么工作
 
@@ -115,7 +131,7 @@ edge.kanle.net
 前端通过 `NEXT_PUBLIC_BACKEND_ORIGIN` 自动补成：
 
 ```text
-https://kanle.net/uploads/2026/12/xxxx.jpg
+https://admin.kanle.net/uploads/2026/12/xxxx.jpg
 ```
 
 所以：
