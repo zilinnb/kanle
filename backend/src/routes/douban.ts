@@ -106,7 +106,6 @@ router.get("/proxy", async (req: Request, res: Response) => {
   }
 
   const { cachePath, ext } = getCachePath(targetUrl);
-  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 
   // 命中磁盘缓存 → 直接返回
   if (fs.existsSync(cachePath) && fs.statSync(cachePath).size > 0) {

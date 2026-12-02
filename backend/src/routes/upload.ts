@@ -18,6 +18,7 @@ import {
 } from "../services/upyun-service";
 import { migrateLocalToUpyun } from "../services/migrate-service";
 import { extractMotionPhoto } from "../services/motion-photo";
+import { compressMediaBuffer } from "../services/media-compress";
 
 const router = Router();
 
@@ -185,10 +186,15 @@ router.post(
       return;
     }
     try {
-      const { url } = await storeFile(
+      const compressed = await compressMediaBuffer(
         req.file.buffer,
         req.file.originalname,
-        req.file.mimetype,
+        req.file.mimetype
+      );
+      const { url } = await storeFile(
+        compressed.buffer,
+        compressed.originalName,
+        compressed.mimeType,
         req.user!.id
       );
       res.json({ url });
@@ -235,10 +241,15 @@ router.post(
       return;
     }
     try {
-      const { url } = await storeFile(
+      const compressed = await compressMediaBuffer(
         req.file.buffer,
         req.file.originalname,
-        req.file.mimetype,
+        req.file.mimetype
+      );
+      const { url } = await storeFile(
+        compressed.buffer,
+        compressed.originalName,
+        compressed.mimeType,
         req.user!.id
       );
       res.json({ url });
@@ -274,9 +285,14 @@ router.post(
           path.extname(req.file.originalname)
         )}.mp4`;
 
+        const [compressedImage, compressedVideo] = await Promise.all([
+          compressMediaBuffer(extracted.image, imageName, extracted.imageMime),
+          compressMediaBuffer(extracted.video, videoName, extracted.videoMime),
+        ]);
+
         const [imageResult, videoResult] = await Promise.all([
-          storeFile(extracted.image, imageName, extracted.imageMime, req.user!.id),
-          storeFile(extracted.video, videoName, extracted.videoMime, req.user!.id),
+          storeFile(compressedImage.buffer, imageName, extracted.imageMime, req.user!.id),
+          storeFile(compressedVideo.buffer, videoName, extracted.videoMime, req.user!.id),
         ]);
 
         res.json({
@@ -286,10 +302,15 @@ router.post(
         });
       } else {
         // 无嵌入视频：降级为普通图片
-        const { url } = await storeFile(
+        const compressed = await compressMediaBuffer(
           req.file.buffer,
           req.file.originalname,
-          req.file.mimetype,
+          req.file.mimetype
+        );
+        const { url } = await storeFile(
+          compressed.buffer,
+          compressed.originalName,
+          compressed.mimeType,
           req.user!.id
         );
         res.json({
