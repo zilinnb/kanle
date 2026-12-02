@@ -20,7 +20,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { uploadImage, toAbsoluteUrl } from "@/lib/upload";
+import { uploadImage, uploadVideo, toAbsoluteUrl } from "@/lib/upload";
 import { resolveAvatar } from "@/lib/avatar";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import MediaPicker from "@/components/MediaPicker";
@@ -147,26 +147,38 @@ function ImageField({
   );
 }
 
-/** 多张背景图轮播编辑器：每次访问随机展示一张 */
+/** 多张背景图/视频编辑器：每次页面刷新随机展示一个 */
+function isVideoAsset(url: string): boolean {
+  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+}
+
 function BackgroundImagesEditor({
   images,
   onChange,
   token,
+  single = false,
 }: {
   images: string[];
   onChange: (next: string[]) => void;
   token: string;
+  single?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
 
+  const add = (url: string) => {
+    onChange(single ? [url] : [...images, url]);
+  };
+
   const handleFile = async (file: File) => {
     setUploading(true);
     try {
-      const imageUrl = await uploadImage(file, token);
-      onChange([...images, imageUrl]);
+      const url = file.type.startsWith("video/")
+        ? await uploadVideo(file, token)
+        : await uploadImage(file, token);
+      add(url);
     } catch (err) {
       alert(err instanceof Error ? err.message : "上传失败");
     } finally {
@@ -177,7 +189,7 @@ function BackgroundImagesEditor({
   const addUrl = () => {
     const url = urlInput.trim();
     if (!url) return;
-    onChange([...images, url]);
+    add(url);
     setUrlInput("");
   };
 
@@ -185,8 +197,23 @@ function BackgroundImagesEditor({
     onChange(images.filter((_, i) => i !== idx));
   };
 
+  const modeLabel =
+    images.length === 0
+      ? "未设置"
+      : images.length === 1
+        ? isVideoAsset(images[0])
+          ? "单个视频 · 固定循环"
+          : "单张图片 · 固定"
+        : `随机切换 · ${images.length} 个素材`;
+
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-adm-border bg-adm-input px-3 py-2">
+        <span className="text-xs text-adm-text-secondary">当前模式</span>
+        <span className="rounded-full bg-adm-card px-2.5 py-1 text-[11px] font-medium text-adm-text">
+          {modeLabel}
+        </span>
+      </div>
       {/* 已添加的图片网格 */}
       {images.length > 0 && (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -195,13 +222,24 @@ function BackgroundImagesEditor({
               key={`${url}-${idx}`}
               className="group relative aspect-video overflow-hidden rounded-lg border border-adm-border bg-adm-input"
             >
-              <Image
-                src={toAbsoluteUrl(url)}
-                alt={`背景图 ${idx + 1}`}
-                fill
-                className="object-cover"
-                sizes="120px"
-              />
+              {isVideoAsset(url) ? (
+                <video
+                  src={toAbsoluteUrl(url)}
+                  muted
+                  loop
+                  playsInline
+                  autoPlay
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Image
+                  src={toAbsoluteUrl(url)}
+                  alt={`背景图 ${idx + 1}`}
+                  fill
+                  className="object-cover"
+                  sizes="120px"
+                />
+              )}
               <button
                 type="button"
                 onClick={() => removeAt(idx)}
@@ -231,7 +269,7 @@ function BackgroundImagesEditor({
                 addUrl();
               }
             }}
-            placeholder="输入图片URL，回车或点击添加"
+            placeholder="输入图片/视频 URL，回车或点击添加"
             className="flex-1 rounded-xl border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
           />
           <button
@@ -252,7 +290,7 @@ function BackgroundImagesEditor({
             className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-card px-3 py-1.5 text-xs text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" />
-            {uploading ? "上传中..." : "上传图片"}
+            {uploading ? "上传中..." : "上传图片/视频"}
           </button>
           <button
             type="button"
@@ -266,7 +304,7 @@ function BackgroundImagesEditor({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,video/mp4,video/webm,video/quicktime,video/x-m4v"
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) handleFile(file);
@@ -279,10 +317,9 @@ function BackgroundImagesEditor({
       <MediaPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        category="image"
-        title="从媒体库选择背景图"
+        title="从媒体库选择背景图片/视频"
         onSelect={(item) => {
-          onChange([...images, item.url]);
+          add(item.url);
           setPickerOpen(false);
         }}
       />
@@ -303,6 +340,8 @@ export default function AdminUsers() {
     cover: "",
   });
   const [backgroundImages, setBackgroundImages] = useState<string[]>([]);
+  const [backgroundMode, setBackgroundMode] = useState<"fixed" | "random">("random");
+  const [backgroundFixed, setBackgroundFixed] = useState("");
   const [password, setPassword] = useState({
     oldPassword: "",
     newPassword: "",
@@ -343,25 +382,30 @@ export default function AdminUsers() {
             });
           }
         }
-        // 解析 backgroundImages（JSON 字符串 → 数组）
-        let bgImages: string[] = [];
-        const raw = settings?.backgroundImages;
-        if (Array.isArray(raw)) {
-          bgImages = raw;
-        } else if (typeof raw === "string" && raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) bgImages = parsed.filter((u) => typeof u === "string");
-          } catch {
-            bgImages = [];
+        // 兼容旧数据：优先读取新字段，其次回退到 backgroundImages / cover
+        const parseList = (value: unknown): string[] => {
+          if (Array.isArray(value)) return value.filter((u): u is string => typeof u === "string");
+          if (typeof value === "string" && value) {
+            try {
+              const parsed = JSON.parse(value);
+              if (Array.isArray(parsed)) return parsed.filter((u): u is string => typeof u === "string");
+            } catch {
+              // ignore
+            }
           }
-        }
-        // 如果后端没有轮播图但用户有封面图，用封面图初始化
+          return [];
+        };
+        let legacy = parseList(settings?.backgroundImages);
         const cover = data?.[0]?.cover;
-        if (bgImages.length === 0 && cover) {
-          bgImages = [cover];
-        }
-        setBackgroundImages(bgImages);
+        if (legacy.length === 0 && cover) legacy = [cover];
+
+        const randomList = parseList(settings?.backgroundRandom);
+        const finalRandom = randomList.length > 0 ? randomList : legacy;
+        const fixed = String(settings?.backgroundFixed || finalRandom[0] || legacy[0] || cover || "");
+        const mode = settings?.backgroundMode === "fixed" ? "fixed" : "random";
+        setBackgroundMode(mode);
+        setBackgroundFixed(fixed);
+        setBackgroundImages(finalRandom);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -373,8 +417,10 @@ export default function AdminUsers() {
     setSaving(true);
     setSaved(false);
 
-    // 同步 cover 为背景图第一张（或空），保持向后兼容
-    const coverSynced = backgroundImages[0] || "";
+    // 同步 cover 为当前生效背景中的第一张图片（视频不写入 cover 字段）
+    const activeBackgrounds =
+      backgroundMode === "fixed" ? (backgroundFixed ? [backgroundFixed] : []) : backgroundImages;
+    const coverSynced = activeBackgrounds.find((url) => !isVideoAsset(url)) || "";
     const formWithCover = { ...form, cover: coverSynced };
 
     const res = await apiFetch(`/admin/users/${user.id}`, {
@@ -383,11 +429,17 @@ export default function AdminUsers() {
       body: JSON.stringify(formWithCover),
     });
 
-    // 同时保存背景图轮播到网站设置
+    // 两种模式分开保存，切换模式不会丢掉另一组素材
     const settingsRes = await apiFetch("/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ backgroundImages: JSON.stringify(backgroundImages) }),
+      body: JSON.stringify({
+        backgroundMode,
+        backgroundFixed,
+        backgroundRandom: JSON.stringify(backgroundImages),
+        // 兼容旧版前端/旧数据
+        backgroundImages: JSON.stringify(activeBackgrounds),
+      }),
     });
 
     if (res.ok && settingsRes.ok) {
@@ -521,18 +573,57 @@ export default function AdminUsers() {
           </p>
         </div>
 
-        {/* 背景图轮播（整合封面图）：添加多张则每次访问随机展示一张 */}
+        {/* 背景图片/视频：单张固定 / 多张随机 分开设置 */}
         <div className="mb-5">
-          <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
-            背景图（轮播）
+          <label className="mb-2 block text-xs font-medium text-adm-text-secondary">
+            背景图/视频
           </label>
-          <BackgroundImagesEditor
-            images={backgroundImages}
-            onChange={setBackgroundImages}
-            token={token || ""}
-          />
-          <p className="mt-2 text-xs text-adm-text-tertiary">
-            添加一张即为固定封面；添加多张则每次访问首页随机展示其中一张
+
+          <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-adm-input p-1">
+            <button
+              type="button"
+              onClick={() => setBackgroundMode("fixed")}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                backgroundMode === "fixed"
+                  ? "bg-adm-card text-adm-text shadow-sm"
+                  : "text-adm-text-secondary hover:text-adm-text"
+              }`}
+            >
+              单张固定
+            </button>
+            <button
+              type="button"
+              onClick={() => setBackgroundMode("random")}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                backgroundMode === "random"
+                  ? "bg-adm-card text-adm-text shadow-sm"
+                  : "text-adm-text-secondary hover:text-adm-text"
+              }`}
+            >
+              多张随机
+            </button>
+          </div>
+
+          {backgroundMode === "fixed" ? (
+            <BackgroundImagesEditor
+              single
+              images={backgroundFixed ? [backgroundFixed] : []}
+              onChange={(next) => setBackgroundFixed(next[0] || "")}
+              token={token || ""}
+            />
+          ) : (
+            <BackgroundImagesEditor
+              images={backgroundImages}
+              onChange={setBackgroundImages}
+              token={token || ""}
+            />
+          )}
+
+          <p className="mt-2 text-xs leading-5 text-adm-text-tertiary">
+            {backgroundMode === "fixed"
+              ? "固定模式：只显示这一张图片/视频，每次刷新都不变。"
+              : "随机模式：每次刷新从下面的素材中随机选一个；切换回固定模式不会丢失这些素材。"}
+            视频会静音循环播放，访客点击封面左下角按钮可开启声音。
           </p>
         </div>
 

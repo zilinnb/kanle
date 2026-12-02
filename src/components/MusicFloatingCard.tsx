@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 import { Music, Play, Pause, X } from "lucide-react";
 import { useMusicPlayer } from "@/lib/music-player-store";
 import { getGlobalAudio } from "@/lib/global-audio";
@@ -20,6 +21,7 @@ function resolveCover(cover: string): string {
  * 支持拖拽（不超出屏幕），位置持久化到 localStorage。
  */
 export default function MusicFloatingCard() {
+  const pathname = usePathname();
   const activePostMusic = useMusicPlayer((s) => s.activePostMusic);
   const isPlaying = useMusicPlayer((s) => s.isPlaying);
   const isLoading = useMusicPlayer((s) => s.isLoading);
@@ -150,7 +152,7 @@ export default function MusicFloatingCard() {
     }
   };
 
-  if (!mounted || !activePostMusic) return null;
+  if (!mounted || !activePostMusic || pathname?.startsWith("/admin")) return null;
 
   const coverUrl = resolveCover(activePostMusic.cover || "");
 

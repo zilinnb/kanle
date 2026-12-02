@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Volume2, VolumeX } from "lucide-react";
 import { User } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
 import { getImageUrl } from "@/lib/site-settings-store";
 import { isCdnUrl } from "@/lib/upload";
+import {
+  acquireMediaAudioFocus,
+  releaseMediaAudioFocus,
+  subscribeMusicStarted,
+} from "@/lib/media-audio-focus";
 
 interface CoverHeaderProps {
   user: User;
@@ -24,6 +30,10 @@ const MAX_PARALLAX = 40;
  */
 let cachedCoverIdx = -1;
 
+function isVideoUrl(url: string): boolean {
+  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+}
+
 export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeaderProps) {
   const [scrollY, setScrollY] = useState(0);
   const [isDesktop, setIsDesktop] = useState(false);
@@ -33,40 +43,103 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     .map(getImageUrl)
     .filter(Boolean);
 
-  // 可见图索引：-1 表示不显示任何图（避免初始显示第 0 张再切换到随机张）
+  // 可见背景索引：-1 表示还没选好；本次页面加载内固定，不再自动轮换
   const [visibleIdx, setVisibleIdx] = useState(-1);
-  const loadedRef = useRef<Set<number>>(new Set());
-  const targetIdxRef = useRef(0);
-  // readyRef：防止 onLoadingComplete 在 useEffect 随机选图之前把图设为可见
-  const readyRef = useRef(false);
+  const [mediaLoaded, setMediaLoaded] = useState(false);
+  const coverVideoRef = useRef<HTMLVideoElement>(null);
+  const coverFocusOwnerRef = useRef({});
+  const [videoMuted, setVideoMuted] = useState(true);
+  const [coverVideoPlaying, setCoverVideoPlaying] = useState(false);
+  const [showSoundControl, setShowSoundControl] = useState(true);
+  const soundHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleImageLoad = (idx: number) => {
-    loadedRef.current.add(idx);
-    if (readyRef.current && idx === targetIdxRef.current) {
-      setVisibleIdx(idx);
-    }
-  };
+  // 所有背景转为绝对 URL
+  const coverKey = allCovers.join("|");
 
   useEffect(() => {
-    readyRef.current = true;
-    if (allCovers.length <= 1) {
-      // 单张图：直接显示第 0 张
-      targetIdxRef.current = 0;
-    } else {
-      // 多张图：优先用模块级缓存的索引（客户端导航时保持同一张图）
-      let idx = cachedCoverIdx;
-      if (idx < 0 || idx >= allCovers.length) {
-        // 首次访问或刷新页面（cachedCoverIdx 被重置为 -1）：随机选一张
-        idx = Math.floor(Math.random() * allCovers.length);
+    if (allCovers.length === 0) {
+      setVisibleIdx(-1);
+      return;
+    }
+    // 同一个页面加载周期内复用 cachedCoverIdx：
+    // 首页 ↔ 归档页等客户端跳转时背景不变；刷新页面时重新随机。
+    let idx = cachedCoverIdx;
+    if (idx < 0 || idx >= allCovers.length) {
+      idx = Math.floor(Math.random() * allCovers.length);
+
+      // 多张背景时，尽量避免和上一次刷新选到同一张。
+      if (allCovers.length > 1) {
+        try {
+          const rawPrevious = sessionStorage.getItem("kanle-cover-index");
+          const previous = rawPrevious === null ? NaN : Number(rawPrevious);
+          if (Number.isInteger(previous) && previous >= 0 && previous < allCovers.length && previous === idx) {
+            idx = (idx + 1 + Math.floor(Math.random() * (allCovers.length - 1))) % allCovers.length;
+          }
+          sessionStorage.setItem("kanle-cover-index", String(idx));
+        } catch {
+          // sessionStorage 不可用时退回纯随机
+        }
       }
-      cachedCoverIdx = idx;
-      targetIdxRef.current = idx;
     }
-    // 如果目标图已经加载完（例如浏览器缓存命中），立即显示
-    if (loadedRef.current.has(targetIdxRef.current)) {
-      setVisibleIdx(targetIdxRef.current);
+    cachedCoverIdx = idx;
+    setVisibleIdx(idx);
+    setMediaLoaded(false);
+    setVideoMuted(true);
+    setCoverVideoPlaying(false);
+  }, [coverKey]);
+
+  const scheduleSoundHide = useCallback(() => {
+    if (soundHideTimerRef.current) clearTimeout(soundHideTimerRef.current);
+    soundHideTimerRef.current = setTimeout(() => {
+      soundHideTimerRef.current = null;
+      setShowSoundControl(false);
+    }, 3500);
+  }, []);
+
+  const revealSoundControl = useCallback(() => {
+    setShowSoundControl(true);
+    scheduleSoundHide();
+  }, [scheduleSoundHide]);
+
+  useEffect(() => {
+    const current = visibleIdx >= 0 ? allCovers[visibleIdx] : "";
+    if (!current || !isVideoUrl(current)) {
+      setShowSoundControl(false);
+      return;
     }
-  }, [allCovers.length]);
+    setShowSoundControl(true);
+    scheduleSoundHide();
+    return () => {
+      if (soundHideTimerRef.current) {
+        clearTimeout(soundHideTimerRef.current);
+        soundHideTimerRef.current = null;
+      }
+    };
+  }, [visibleIdx, coverKey, scheduleSoundHide]);
+
+  // 背景视频有声播放时暂停音乐；静音/暂停后恢复。
+  useEffect(() => {
+    const owner = coverFocusOwnerRef.current;
+    const current = visibleIdx >= 0 ? allCovers[visibleIdx] : "";
+    if (current && isVideoUrl(current) && coverVideoPlaying && !videoMuted) {
+      acquireMediaAudioFocus(owner);
+    } else {
+      releaseMediaAudioFocus(owner);
+    }
+    return () => releaseMediaAudioFocus(owner);
+  }, [visibleIdx, coverVideoPlaying, videoMuted, coverKey]);
+
+  // 音乐开始播放时，背景视频自动静音。
+  useEffect(
+    () =>
+      subscribeMusicStarted(() => {
+        const video = coverVideoRef.current;
+        if (video) video.muted = true;
+        setVideoMuted(true);
+      }),
+    []
+  );
+
 
   useEffect(() => {
     const checkDesktop = () => setIsDesktop(window.innerWidth >= 768);
@@ -98,6 +171,26 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
 
   const avatarSrc = resolveAvatar(user.avatar, user.email || "", 200);
   const parallax = isDesktop ? Math.min(scrollY * 0.3, MAX_PARALLAX) : 0;
+  const activeCover = visibleIdx >= 0 ? allCovers[visibleIdx] || "" : "";
+  const activeIsVideo = isVideoUrl(activeCover);
+  const posterCover = allCovers.find((src) => !isVideoUrl(src)) || "";
+
+  const handleCoverSoundToggle = () => {
+    revealSoundControl();
+    const video = coverVideoRef.current;
+    if (!video) return;
+    if (videoMuted) {
+      video.muted = false;
+      video.play().catch(() => {
+        video.muted = true;
+        setVideoMuted(true);
+      });
+      setVideoMuted(false);
+    } else {
+      video.muted = true;
+      setVideoMuted(true);
+    }
+  };
 
   return (
     <header className="w-full" data-cover-header>
@@ -106,16 +199,42 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
         {/* Image clipping layer: overflow-hidden only clips the cover image,
             not the avatar that crosses the cover/body boundary. */}
         <div className="absolute inset-0 overflow-hidden bg-wechat-bubble md:rounded-t-2xl">
-          {allCovers.map((src, idx) => (
+          {activeCover && (activeIsVideo ? (
+            <video
+              ref={coverVideoRef}
+              key={activeCover}
+              src={activeCover}
+              poster={posterCover || undefined}
+              autoPlay
+              muted={videoMuted}
+              loop
+              playsInline
+              preload="auto"
+              onLoadedData={() => setMediaLoaded(true)}
+              onCanPlay={() => setMediaLoaded(true)}
+              onPlay={() => setCoverVideoPlaying(true)}
+              onPause={() => setCoverVideoPlaying(false)}
+              onError={() => setMediaLoaded(true)}
+              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
+                mediaLoaded ? "opacity-100" : "opacity-0"
+              }`}
+              style={
+                isDesktop
+                  ? { transform: `translate3d(0, ${parallax}px, 0) scale(1.25)` }
+                  : undefined
+              }
+            />
+          ) : (
             <Image
-              key={src}
-              src={src}
+              key={activeCover}
+              src={activeCover}
               alt="朋友圈封面"
               fill
-              priority={idx === 0}
-              onLoadingComplete={() => handleImageLoad(idx)}
-              className={`object-cover transition-opacity duration-1000 ${
-                idx === visibleIdx ? "opacity-100" : "opacity-0"
+              priority
+              onLoad={() => setMediaLoaded(true)}
+              onError={() => setMediaLoaded(true)}
+              className={`object-cover transition-opacity duration-700 ease-out ${
+                mediaLoaded ? "opacity-100" : "opacity-0"
               }`}
               style={
                 isDesktop
@@ -123,12 +242,41 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
                   : undefined
               }
               sizes="(max-width: 768px) 100vw, 600px"
-              unoptimized={isCdnUrl(src)}
+              unoptimized={isCdnUrl(activeCover)}
             />
           ))}
 
           {/* Bottom gradient for nickname readability */}
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
+
+          {activeIsVideo && (
+            <>
+              <button
+                type="button"
+                onClick={handleCoverSoundToggle}
+                aria-label={videoMuted ? "开启背景视频声音" : "关闭背景视频声音"}
+                aria-pressed={!videoMuted}
+                className={`absolute bottom-3 left-4 z-20 flex items-center gap-1.5 rounded-full border border-white/25 bg-black/35 px-2.5 py-1.5 text-[11px] font-medium text-white/95 shadow-[0_2px_12px_rgba(0,0,0,0.18)] backdrop-blur-md transition-all duration-500 hover:bg-black/50 hover:shadow-[0_4px_16px_rgba(0,0,0,0.24)] active:scale-95 sm:left-5 md:left-6 ${
+                  showSoundControl ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"
+                }`}
+              >
+                {videoMuted ? (
+                  <VolumeX className="h-3.5 w-3.5" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" />
+                )}
+                <span>{videoMuted ? "静音" : "声音"}</span>
+              </button>
+              {!showSoundControl && (
+                <button
+                  type="button"
+                  onClick={revealSoundControl}
+                  aria-label="显示背景视频声音按钮"
+                  className="absolute bottom-3 left-4 z-20 h-9 w-24 rounded-full sm:left-5 md:left-6"
+                />
+              )}
+            </>
+          )}
         </div>
 
         {/* Nickname + avatar row crossing the cover/body boundary like WeChat.
@@ -138,13 +286,13 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
             {avatarHref ? (
               <Link
                 href={avatarHref}
-                className="group flex items-end justify-end gap-3"
+                className="group flex items-end justify-end gap-3 outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent]"
                 aria-label={`进入${user.nickname}的归档`}
               >
                 <span className="mb-1 text-lg font-medium text-white drop-shadow md:text-xl">
                   {user.nickname}
                 </span>
-                <div data-cover-avatar className="relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] ring-2 ring-white/0 transition-all group-hover:ring-white/50 sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
+                <div data-cover-avatar className="relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
                   <Image
                     src={avatarSrc}
                     alt={user.nickname}

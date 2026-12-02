@@ -1957,3 +1957,38 @@ img.inline-emoji.emoji-error {
   color: var(--wechat-time, #999);
   line-height: 1.3;
 }
+
+/* 桌面端左右栏卡片：统一为干净的平面卡片，去掉大范围弥散阴影。
+   大阴影会渗进 16px 的卡片间距，在圆角下方形成灰色硬边/渐变色带。 */
+.sidebar-card {
+  border-radius: 16px;
+  background-color: var(--wechat-white);
+  border: 1px solid rgba(0, 0, 0, 0.045);
+  box-shadow: none;
+}
+
+.dark .sidebar-card {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Cravatar 没有头像时会返回透明图，这里用本地 SVG 兜底。
+   有真实头像时图片本身会盖住这层背景。 */
+img[src*="cravatar.com"] {
+  background-color: var(--wechat-white);
+  background-image: url("/avatar-placeholder.svg");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+/* 视频加载骨架的横向流光 */
+@keyframes videoShimmer {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+/* video loading ripple */
+@keyframes videoRipple {
+  0% { transform: scale(0.35); opacity: 0.22; }
+  70% { opacity: 0.06; }
+  100% { transform: scale(2.2); opacity: 0; }
+}

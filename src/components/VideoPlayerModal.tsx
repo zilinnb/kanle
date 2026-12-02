@@ -32,6 +32,8 @@ interface VideoPlayerModalProps {
   postId?: string;
   /** 解析成功后回调，把最新视频数据回传给父组件（更新卡片显示） */
   onRefreshed?: (freshVideo: PostVideo) => void;
+  /** 上传/直链视频不允许重新解析，只做预览播放 */
+  allowRefresh?: boolean;
 }
 
 // 四阶段状态机：
@@ -41,16 +43,18 @@ interface VideoPlayerModalProps {
 //   error  — 解析或播放失败（封面模糊背景 + 错误信息 + 重试按钮）
 type Phase = "fetch" | "load" | "play" | "error";
 
-export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }: VideoPlayerModalProps) {
-  const [phase, setPhase] = useState<Phase>("fetch");
+export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, allowRefresh = true }: VideoPlayerModalProps) {
+  // 已有 URL 时直接从“加载视频”开始，避免先闪一下“正在解析视频”。
+  const [phase, setPhase] = useState<Phase>(() => (video.url ? "load" : "fetch"));
   const [errorMsg, setErrorMsg] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [freshVideo, setFreshVideo] = useState<PostVideo | null>(null);
   const [closing, setClosing] = useState(false);
   // 自动重试标记：链接过期时自动重新解析一次（跳过缓存），失败再显示错误
   const autoRetriedRef = useRef(false);
-  // 记录初始是否已有有效 URL，用于决定是否跳过 /refresh
-  const hasInitialValidUrl = Boolean(video.url && video.url.startsWith("http"));
+  // 记录初始是否已有可尝试的 URL（http / /api/video/proxy / 本地上传路径都算），
+  // 有就先直接加载，只有加载失败才重新解析，避免每次打开都重复解析。
+  const hasInitialValidUrl = Boolean(video.url && video.url.trim());
 
   // 关闭：先播放退出动画，动画结束后再真正卸载
   const handleClose = useCallback(() => {
@@ -62,6 +66,11 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }
   const sourceUrl = video.sourceUrl || "";
 
   const doRefresh = useCallback(async () => {
+    if (!allowRefresh) {
+      setPhase("error");
+      setErrorMsg("视频加载失败，请稍后重试");
+      return;
+    }
     if (!sourceUrl && !postId) {
       setPhase("error");
       setErrorMsg("缺少视频源链接，无法重新解析");
@@ -109,10 +118,10 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }
       setPhase("error");
       setErrorMsg("网络错误，请稍后重试");
     }
-  }, [sourceUrl, postId, onRefreshed]);
+  }, [sourceUrl, postId, onRefreshed, allowRefresh]);
 
   // 挂载时懒加载判断：
-  //   - 首次加载（refreshKey === 0）+ 已有有效 http URL → 直接进入 load 阶段，跳过 /refresh
+  //   - 首次加载（refreshKey === 0）+ 已有可尝试 URL → 直接进入 load 阶段，跳过 /refresh
   //   - 无有效 URL 或重试（refreshKey > 0）→ 调用 /refresh 重新解析
   useEffect(() => {
     if (hasInitialValidUrl && refreshKey === 0) {
@@ -128,6 +137,11 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }
   useEffect(() => {
     if (phase === "load") {
       loadTimeoutRef.current = setTimeout(() => {
+        if (!allowRefresh) {
+          setPhase("error");
+          setErrorMsg("视频加载超时，请检查文件或链接");
+          return;
+        }
         // 仅在未重试过时触发自动重试，避免无限循环
         if (!autoRetriedRef.current) {
           autoRetriedRef.current = true;
@@ -146,7 +160,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }
         loadTimeoutRef.current = null;
       }
     };
-  }, [phase]);
+  }, [phase, allowRefresh]);
 
   // ESC 关闭
   useEffect(() => {
@@ -189,6 +203,11 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed }
   };
 
   const handleVideoError = () => {
+    if (!allowRefresh) {
+      setPhase("error");
+      setErrorMsg("视频加载失败，请检查文件或链接");
+      return;
+    }
     // 链接过期时自动重新解析一次（跳过 refresh 缓存），失败再显示错误
     if (!autoRetriedRef.current) {
       autoRetriedRef.current = true;

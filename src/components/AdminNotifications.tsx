@@ -279,7 +279,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
   if (variant === "sidebar") {
     if (loading && items.length === 0) {
       return (
-        <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+        <div className="sidebar-card p-4">
           <div className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-wechat-text">
             <Bell className="h-4 w-4 text-wechat-nickname" />
             消息通知
@@ -292,7 +292,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
     if (items.length === 0) return null;
 
     return (
-      <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+      <div className="sidebar-card p-4">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-wechat-text">
             <Bell className="h-4 w-4 text-wechat-nickname" />

@@ -52,16 +52,27 @@ async function getSettings() {
 
 /** 从网站设置中解析背景图轮播列表；为空则回退到用户封面 */
 function getCoverList(settings: any, fallback: string): string[] {
-  const raw = settings?.backgroundImages;
-  if (!raw) return [fallback];
-  try {
-    const images = typeof raw === "string" ? JSON.parse(raw) : raw;
-    if (Array.isArray(images) && images.length > 0) {
-      return images;
+  const parseList = (raw: any): string[] => {
+    if (!raw) return [];
+    try {
+      const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+      return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
     }
-  } catch {
-    // ignore parse errors
+  };
+
+  if (settings?.backgroundMode === "fixed") {
+    const fixed = String(settings?.backgroundFixed || "").trim();
+    if (fixed) return [fixed];
   }
+
+  const random = parseList(settings?.backgroundRandom);
+  if (settings?.backgroundMode === "random" && random.length > 0) return random;
+
+  // 旧数据兼容
+  const legacy = parseList(settings?.backgroundImages);
+  if (legacy.length > 0) return legacy;
   return [fallback];
 }
 

@@ -36,6 +36,8 @@ export interface PostMusic {
   neteaseId?: string;
   platform?: string;
   musicId?: string;
+  /** 后端识别的真实平台名，如 QQ音乐 / 网易云音乐 / 酷狗音乐 */
+  sourceLabel?: string | null;
   /** @deprecated 已并入 extra，保留以兼容旧数据。QQ 音乐系插件的 mid */
   songmid?: string;
   /**
@@ -457,6 +459,47 @@ export const MUSIC_PLUGIN_LABELS: Record<string, string> = {
   小芸音乐: "网易云音乐",
 };
 
+/** 插件内部真实来源代码 → 平台名（蓝克音乐等多源聚合插件使用） */
+const MUSIC_SOURCE_LABELS: Record<string, string> = {
+  tx: "QQ音乐",
+  qq: "QQ音乐",
+  wy: "网易云音乐",
+  netease: "网易云音乐",
+  kw: "酷我音乐",
+  kuwo: "酷我音乐",
+  kg: "酷狗音乐",
+  kugou: "酷狗音乐",
+  mg: "咪咕音乐",
+  migu: "咪咕音乐",
+};
+
+/** 从 music 数据推断真实来源代码：tx / wy / kw / kg / mg */
+function detectMusicSourceCode(music: PostMusic): string | null {
+  const extraSource = music.extra?.source;
+  if (typeof extraSource === "string" && extraSource.trim()) {
+    return extraSource.trim().toLowerCase();
+  }
+
+  const idPrefix = music.musicId?.split("|")[0];
+  if (idPrefix && idPrefix !== "undefined" && idPrefix !== "null") {
+    return idPrefix.toLowerCase();
+  }
+
+  try {
+    const url = new URL(music.url, "http://localhost");
+    const urlSource = url.searchParams.get("source");
+    if (urlSource) return urlSource.toLowerCase();
+  } catch {
+    // ignore invalid URL
+  }
+
+  if (music.source && music.source !== "musicfree" && music.source !== "upload") {
+    return music.source.toLowerCase();
+  }
+
+  return null;
+}
+
 /** 根据动态的媒体内容返回"来自XXX"的平台标签 */
 export function getPostSourceLabel(post: Post): string | null {
   if (post.type === "article") return "文章";
@@ -471,12 +514,23 @@ export function getPostSourceLabel(post: Post): string | null {
   if (post.music) {
     // 本地上传不显示来源标签
     if (post.music.source === "upload") return null;
-    // MusicFree 插件：platform 存的是插件名（如"小秋音乐"），映射为平台中文名
+
+    // 后端已识别真实平台时直接使用
+    if (post.music.sourceLabel) return post.music.sourceLabel;
+
+    // 聚合插件（蓝克音乐等）：从 extra.source / musicId 前缀 / URL 参数识别真实平台
+    const sourceCode = detectMusicSourceCode(post.music);
+    if (sourceCode && MUSIC_SOURCE_LABELS[sourceCode]) {
+      return MUSIC_SOURCE_LABELS[sourceCode];
+    }
+
+    // 旧版单平台插件名：映射为平台中文名
     const p = post.music.platform;
     if (p) {
       if (MUSIC_PLUGIN_LABELS[p]) return MUSIC_PLUGIN_LABELS[p];
       if (MUSIC_PLATFORM_LABELS[p]) return MUSIC_PLATFORM_LABELS[p];
-      // 已是可读平台名（如旧数据 netease 已被上面 MUSIC_PLATFORM_LABELS 覆盖）
+      // 多源聚合插件名不是给用户看的，识别不到具体平台时不显示品牌名
+      if (p === "蓝克音乐") return null;
       return p;
     }
     // 旧数据兼容：仅有 source 无 platform

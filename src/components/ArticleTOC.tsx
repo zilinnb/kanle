@@ -117,7 +117,7 @@ export default function ArticleTOC() {
   if (headings.length === 0) {
     return (
       <aside className="hidden lg:block lg:fixed lg:top-6 lg:right-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
-        <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+        <div className="sidebar-card p-4">
           <h3 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-wechat-text">
             <List className="h-4 w-4 text-wechat-nickname" />
             章节目录
@@ -134,7 +134,7 @@ export default function ArticleTOC() {
         ref={containerRef}
         className="no-scrollbar lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
       >
-        <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+        <div className="sidebar-card p-4">
           <h3 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-wechat-text">
             <List className="h-4 w-4 text-wechat-nickname" />
             章节目录

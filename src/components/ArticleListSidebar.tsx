@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookText } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSiteSettings, getImageUrl } from "@/lib/site-settings-store";
+import LazyImage from "./LazyImage";
 import DoubanSidebar from "./DoubanSidebar";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -119,7 +120,7 @@ export default function ArticleListSidebar() {
         className="no-scrollbar space-y-4 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
       >
         {showArticles && (
-          <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+          <div className="sidebar-card p-4">
             <h3 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-wechat-text">
               <BookText className="h-4 w-4 text-wechat-nickname" />
               文章列表
@@ -150,12 +151,11 @@ export default function ArticleListSidebar() {
                       >
                         {(article.cover || defaultCover) && (
                           <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-md bg-wechat-bubble dark:bg-white/5">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <LazyImage
                               src={getImageUrl(article.cover || defaultCover)}
                               alt=""
-                              className="h-full w-full object-cover"
                               loading="lazy"
+                              className="h-full w-full object-cover"
                             />
                           </div>
                         )}

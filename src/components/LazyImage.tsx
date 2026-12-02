@@ -81,7 +81,7 @@ export default function LazyImage({
         setLoaded(true);
         onError?.(e);
       }}
-      className={`transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"} ${className}`}
+      className={`transition-opacity duration-700 ease-out ${loaded ? "opacity-100" : "opacity-0"} ${className}`}
       {...props}
     />
   );
