@@ -53,6 +53,8 @@ interface SiteSettingAttributes {
   rssEnabled: boolean;
   /** RSS 是否包含动态（moment），关闭后只订阅文章（article） */
   rssIncludeMoments: boolean;
+  /** 是否启用简约侧栏（小球模式） */
+  minimalMode: boolean;
   /** 豆瓣用户 ID，用于抓取电影/图书/音乐收藏 */
   doubanId: string;
   /** 评论违禁词列表，JSON 数组字符串 */
@@ -71,11 +73,35 @@ interface SiteSettingAttributes {
   laMaskId: string;
   /** DeepSeek API Key，仅后台使用，用于文章校对和 AI 改文 */
   deepseekApiKey: string;
+  /** AI 接口协议：openai / claude */
+  aiProtocol: string;
+  /** OpenAI 兼容或 Claude 兼容接口基础地址 */
+  aiBaseUrl: string;
+  /** AI 模型名，如 deepseek-chat / gpt-4o-mini / claude-sonnet-4-5 */
+  aiModel: string;
+  /** 通用 AI Key，优先于 deepseekApiKey */
+  aiApiKey: string;
+  /** 图片生成协议：openai / custom */
+  aiImageProtocol: string;
+  /** 图片生成接口地址 */
+  aiImageBaseUrl: string;
+  /** 图片生成 Key */
+  aiImageApiKey: string;
+  /** 图片模型 */
+  aiImageModel: string;
+  /** 图片尺寸 */
+  aiImageSize: string;
+  /** 是否自动生成文章 AI 概括 */
+  aiSummaryEnabled: boolean;
+  /** 自定义技能 JSON 数组 */
+  aiSkills: string;
+  /** 四季自定义背景 JSON：{ spring: [...], summer: [...], autumn: [...], winter: [...] } */
+  seasonBackgrounds: string;
 }
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "aiSkills" | "seasonBackgrounds"
 > {}
 
 class SiteSetting
@@ -127,6 +153,7 @@ class SiteSetting
   declare commentAntiSpamEnabled: boolean;
   declare rssEnabled: boolean;
   declare rssIncludeMoments: boolean;
+  declare minimalMode: boolean;
   declare doubanId: string;
   declare bannedWords: string | null;
   declare musicAutoplay: boolean;
@@ -136,6 +163,18 @@ class SiteSetting
   declare laSecretKey: string;
   declare laMaskId: string;
   declare deepseekApiKey: string;
+  declare aiProtocol: string;
+  declare aiBaseUrl: string;
+  declare aiModel: string;
+  declare aiApiKey: string;
+  declare aiImageProtocol: string;
+  declare aiImageBaseUrl: string;
+  declare aiImageApiKey: string;
+  declare aiImageModel: string;
+  declare aiImageSize: string;
+  declare aiSummaryEnabled: boolean;
+  declare aiSkills: string;
+  declare seasonBackgrounds: string;
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
 }
@@ -369,6 +408,12 @@ SiteSetting.init(
       allowNull: false,
       defaultValue: true,
     },
+    minimalMode: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+      field: "minimalMode",
+    },
     doubanId: {
       type: DataTypes.STRING(100),
       allowNull: false,
@@ -419,6 +464,78 @@ SiteSetting.init(
       allowNull: false,
       defaultValue: "",
       field: "deepseekApiKey",
+    },
+    aiProtocol: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: "openai",
+      field: "aiProtocol",
+    },
+    aiBaseUrl: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "https://api.deepseek.com",
+      field: "aiBaseUrl",
+    },
+    aiModel: {
+      type: DataTypes.STRING(200),
+      allowNull: false,
+      defaultValue: "deepseek-chat",
+      field: "aiModel",
+    },
+    aiApiKey: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "",
+      field: "aiApiKey",
+    },
+    aiImageProtocol: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: "openai",
+      field: "aiImageProtocol",
+    },
+    aiImageBaseUrl: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "",
+      field: "aiImageBaseUrl",
+    },
+    aiImageApiKey: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "",
+      field: "aiImageApiKey",
+    },
+    aiImageModel: {
+      type: DataTypes.STRING(200),
+      allowNull: false,
+      defaultValue: "gpt-image-1",
+      field: "aiImageModel",
+    },
+    aiImageSize: {
+      type: DataTypes.STRING(50),
+      allowNull: false,
+      defaultValue: "1024x1024",
+      field: "aiImageSize",
+    },
+    aiSummaryEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+      field: "aiSummaryEnabled",
+    },
+    aiSkills: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: "[]",
+      field: "aiSkills",
+    },
+    seasonBackgrounds: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: "{}",
+      field: "seasonBackgrounds",
     },
   },
   {

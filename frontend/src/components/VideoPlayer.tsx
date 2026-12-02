@@ -372,8 +372,11 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
           <div className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/20">
             {refreshing ? (
               <div className="flex flex-col items-center gap-2 rounded-xl bg-black/50 px-4 py-3 backdrop-blur-sm">
-                <Loader2 className="h-6 w-6 animate-spin text-white/90" />
-                <span className="text-[11px] text-white/80">正在重新解析视频...</span>
+                <span className="relative flex h-7 w-7 items-center justify-center">
+                  <span className="absolute h-7 w-7 rounded-full bg-white/15 animate-breathe" />
+                  <span className="relative h-2.5 w-2.5 rounded-full bg-white/90 animate-breathe" />
+                </span>
+                <span className="text-[11px] text-white/80 animate-breathe">正在重新解析视频...</span>
               </div>
             ) : (
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 backdrop-blur-sm ring-1 ring-white/20 md:h-14 md:w-14">

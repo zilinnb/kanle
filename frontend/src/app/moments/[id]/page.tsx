@@ -3,6 +3,7 @@ import { Metadata } from "next";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import Sidebar from "@/components/Sidebar";
+import LegacySidebar from "@/components/LegacySidebar";
 import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
 import DesktopFooter from "@/components/DesktopFooter";
@@ -11,6 +12,7 @@ import PostDetail from "@/components/post-detail/PostDetail";
 import ProfileFadeIn from "@/components/profile/ProfileFadeIn";
 import { owner as fallbackOwner, User, Post } from "@/lib/mock-data";
 import { getApiUrl } from "@/lib/api-fetch";
+import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 
@@ -88,7 +90,7 @@ export default async function PostDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [post, owner] = await Promise.all([getPost(id), getOwner()]);
+  const [post, owner, minimalMode] = await Promise.all([getPost(id), getOwner(), getMinimalMode()]);
   if (!post) notFound();
 
   return (
@@ -98,9 +100,10 @@ export default async function PostDetailPage({
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:top-6 md:left-[calc(50%-300px)] md:z-10 md:h-[calc(100vh-48px)] md:w-[600px] md:overflow-y-auto md:overflow-x-hidden md:rounded-2xl md:bg-wechat-white md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="center-scroll-mask md:fixed md:inset-x-0 md:top-6 md:z-10 md:h-[calc(100vh-48px)] md:overflow-y-auto md:overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {/* TopBar — 详情页无 CoverHeader，始终不透明 */}
+          <div className="md:mx-auto md:w-[600px] md:rounded-2xl md:bg-wechat-white">
           <ProfileTopBar initialBgAlpha={1} />
 
           <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-8 pt-12 md:min-h-[calc(100vh-4rem)] md:pb-12">
@@ -112,10 +115,11 @@ export default async function PostDetailPage({
               <Footer />
             </ProfileFadeIn>
           </main>
+          </div>
         </div>
 
         {/* 桌面端右侧边栏 — 与首页/archives 一致，固定显示 */}
-        <Sidebar owner={owner} />
+        {minimalMode ? <Sidebar owner={owner} /> : <LegacySidebar owner={owner} />}
       </div>
 
       <FloatingActions />

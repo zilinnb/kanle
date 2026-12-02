@@ -70,6 +70,8 @@ interface PostAttributes {
   type: "moment" | "article";
   title: string;
   excerpt: string;
+  /** AI 生成的文章概括（详情页左侧展示） */
+  aiSummary: string;
   cover: string;
   category: string;
   content: string;
@@ -99,7 +101,7 @@ interface PostAttributes {
   status: "published" | "draft";
 }
 
-interface PostCreationAttributes extends Optional<PostAttributes, "id" | "shortId" | "type" | "title" | "excerpt" | "cover" | "category" | "images" | "pinned" | "isAd" | "adAvatar" | "adNickname" | "likesDisabled" | "commentsDisabled" | "ip" | "region" | "articleType" | "repostUrl" | "viewCount" | "status"> {}
+interface PostCreationAttributes extends Optional<PostAttributes, "id" | "shortId" | "type" | "title" | "excerpt" | "cover" | "category" | "images" | "pinned" | "isAd" | "adAvatar" | "adNickname" | "likesDisabled" | "commentsDisabled" | "ip" | "region" | "articleType" | "repostUrl" | "viewCount" | "status" | "aiSummary"> {}
 
 class Post
   extends Model<PostAttributes, PostCreationAttributes>
@@ -111,6 +113,7 @@ class Post
   declare type: "moment" | "article";
   declare title: string;
   declare excerpt: string;
+  declare aiSummary: string;
   declare cover: string;
   declare category: string;
   declare content: string;
@@ -173,6 +176,12 @@ Post.init(
       type: DataTypes.STRING(500),
       allowNull: false,
       defaultValue: "",
+    },
+    aiSummary: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: "",
+      field: "aiSummary",
     },
     cover: {
       type: DataTypes.STRING(512),

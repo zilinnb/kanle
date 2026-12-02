@@ -130,6 +130,7 @@ router.get("/posts", authenticate, requireAdmin, async (req: AuthRequest, res: R
       type: p.type || "moment",
       title: p.title || "",
       excerpt: p.excerpt || "",
+      aiSummary: p.aiSummary || "",
       cover: p.cover || "",
       category: p.category || "",
       content: (p.content || "").replace(/<[^>]+>/g, "").slice(0, 200),

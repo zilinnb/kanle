@@ -21,6 +21,7 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
   const router = useRouter();
   const [bgAlpha, setBgAlpha] = useState(scrollFade ? 0 : initialBgAlpha);
   const coverHeightRef = useRef(coverHeight);
+  const lastTapRef = useRef(0);
 
   // 音乐状态从全局 store 读取（由 GlobalMusicManager 管理）
   const isPlaying = useMusicPlayer((s) => s.isPlaying);
@@ -138,6 +139,15 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
     playTrack((currentIndex - 1 + playlist.length) % playlist.length);
   };
 
+  const scrollPageToTop = () => {
+    const root = document.getElementById("scroll-root");
+    if (root && root.scrollTop > 0) {
+      root.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const handleBack = () => {
     const el = document.getElementById("profile-content");
     if (el && !el.classList.contains("opacity-0")) {
@@ -168,20 +178,26 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
     <>
       <header data-topbar className="fixed left-1/2 z-50 w-full max-w-[600px] -translate-x-1/2 pointer-events-none top-0 md:top-6">
         <div
-          className={`pointer-events-auto ${scrollFade || surfaceColor === "bg" ? "topbar-surface" : "topbar-surface-white"} flex h-12 w-full items-center justify-between px-4 sm:px-5 md:px-6 transition-all duration-300 md:rounded-t-2xl ${
+          className={`pointer-events-auto touch-manipulation ${scrollFade || surfaceColor === "bg" ? "topbar-surface" : "topbar-surface-white"} flex h-12 w-full items-center justify-between px-4 sm:px-5 md:px-6 transition-all duration-300 md:rounded-t-2xl ${
             frosted
               ? "md:shadow-[0_4px_20px_-8px_rgba(0,0,0,0.12)] md:border md:border-wechat-border"
               : "md:border md:border-transparent"
           }`}
           style={{ "--topbar-bg-alpha": bgAlpha, "--topbar-blur": "0px" } as React.CSSProperties}
           onDoubleClick={(e) => {
-            // 双击顶栏空白区域返回顶部（双击按钮不触发）
             if ((e.target as HTMLElement).closest("button")) return;
-            const root = document.getElementById("scroll-root");
-            if (root && root.scrollTop > 0) {
-              root.scrollTo({ top: 0, behavior: "smooth" });
+            scrollPageToTop();
+          }}
+          onTouchEnd={(e) => {
+            const target = e.target as HTMLElement;
+            if (target.closest("button") || target.closest("a") || target.closest("input")) return;
+            const now = Date.now();
+            if (now - lastTapRef.current < 320) {
+              lastTapRef.current = 0;
+              e.preventDefault();
+              scrollPageToTop();
             } else {
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              lastTapRef.current = now;
             }
           }}
         >

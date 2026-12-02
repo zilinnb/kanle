@@ -105,6 +105,8 @@ export interface Post {
   title?: string;
   /** 文章摘要 */
   excerpt?: string;
+  /** AI 生成的文章概括 */
+  aiSummary?: string;
   /** 文章封面图 URL */
   cover?: string;
   /** 文章分类 */

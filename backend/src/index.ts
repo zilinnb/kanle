@@ -109,6 +109,50 @@ async function bootstrap() {
     await sequelize.sync();
     console.log("Models synchronized.");
 
+    // Migration: AI 写作/概括/绘图配置
+    const ensureColumn = async (table: string, column: string, definition: string) => {
+      const [rows] = await sequelize.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '${table}' AND COLUMN_NAME = '${column}'`
+      );
+      if (Array.isArray(rows) && rows.length === 0) {
+        await sequelize.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+        console.log(`Migration: ${column} added to ${table}.`);
+      }
+    };
+
+    try {
+      await ensureColumn("site_settings", "aiProtocol", "VARCHAR(20) NOT NULL DEFAULT 'openai'");
+      await ensureColumn("site_settings", "aiBaseUrl", "VARCHAR(500) NOT NULL DEFAULT 'https://api.deepseek.com'");
+      await ensureColumn("site_settings", "aiModel", "VARCHAR(200) NOT NULL DEFAULT 'deepseek-chat'");
+      await ensureColumn("site_settings", "aiApiKey", "VARCHAR(500) NOT NULL DEFAULT ''");
+      await ensureColumn("site_settings", "aiImageProtocol", "VARCHAR(20) NOT NULL DEFAULT 'openai'");
+      await ensureColumn("site_settings", "aiImageBaseUrl", "VARCHAR(500) NOT NULL DEFAULT ''");
+      await ensureColumn("site_settings", "aiImageApiKey", "VARCHAR(500) NOT NULL DEFAULT ''");
+      await ensureColumn("site_settings", "aiImageModel", "VARCHAR(200) NOT NULL DEFAULT 'gpt-image-1'");
+      await ensureColumn("site_settings", "aiImageSize", "VARCHAR(50) NOT NULL DEFAULT '1024x1024'");
+      await ensureColumn("site_settings", "aiSummaryEnabled", "TINYINT(1) NOT NULL DEFAULT 1");
+      await ensureColumn("site_settings", "seasonBackgrounds", "TEXT NULL");
+      await sequelize.query("UPDATE `site_settings` SET `seasonBackgrounds` = '{}' WHERE `seasonBackgrounds` IS NULL");
+      await ensureColumn("site_settings", "aiSkills", "TEXT NOT NULL");
+      await ensureColumn("posts", "aiSummary", "TEXT NOT NULL");
+    } catch (err) {
+      console.error("Migration AI columns failed:", err);
+    }
+
+    // Migration: ensure minimalMode column exists (sidebars: minimal balls vs legacy)
+    try {
+      const [minimalCols] = await sequelize.query(
+        "SHOW COLUMNS FROM `site_settings` LIKE 'minimalMode'"
+      );
+      if ((minimalCols as unknown[]).length === 0) {
+        await sequelize.query(
+          "ALTER TABLE `site_settings` ADD COLUMN `minimalMode` TINYINT(1) NOT NULL DEFAULT 1"
+        );
+        console.log("Migration: minimalMode column added to site_settings.");
+      }
+    } catch (err) {
+      console.error("Migration minimalMode failed:", err);
+    }
     // Migration: ensure cdnProxyUrl column exists (added after initial table creation)
     // sequelize.sync() only creates missing tables, not missing columns on existing tables
     // Note: actual table name is `site_settings` (lowercase, defined in SiteSetting.ts tableName)

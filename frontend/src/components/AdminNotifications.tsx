@@ -36,6 +36,8 @@ interface NotificationItem {
 
 interface AdminNotificationsProps {
   variant?: "sidebar" | "mobile";
+  /** sidebar 面板是否正在展示；只有打开过才标记已读 */
+  active?: boolean;
 }
 
 function formatTime(iso: string): string {
@@ -96,7 +98,7 @@ function NotificationSkeleton({ variant }: { variant: "sidebar" | "mobile" }) {
   );
 }
 
-export default function AdminNotifications({ variant = "mobile" }: AdminNotificationsProps) {
+export default function AdminNotifications({ variant = "mobile", active = false }: AdminNotificationsProps) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<CurrentUser | null>(null);
@@ -109,6 +111,11 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
   const [lastReadAt, setLastReadAt] = useState<number>(0);
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mounted) {
+      window.dispatchEvent(new Event("kanle:notifications-read"));
+    }
+  }, [mounted, lastReadAt, readIds]);
   const loadingRef = useRef(false);
   const defaultCover = useSiteSettings((s) => s.defaultCover);
   // useExitAnimation 必须在所有条件返回之前调用，否则违反 Rules of Hooks
@@ -199,7 +206,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
 
   // sidebar 模式：列表可见 2 秒后自动标记已读（把当前可见通知 ID 全部加入已读集合）
   useEffect(() => {
-    if (variant === "sidebar" && mounted && items.length > 0) {
+    if (variant === "sidebar" && active && mounted && items.length > 0) {
       const timer = setTimeout(() => {
         const now = Date.now();
         setLastReadAt(now);
@@ -221,7 +228,7 @@ export default function AdminNotifications({ variant = "mobile" }: AdminNotifica
       }, 2000);
       return () => clearTimeout(timer);
     }
-  }, [variant, mounted, items.length, items]);
+  }, [variant, active, mounted, items.length, items]);
 
   // 未登录不显示
   if (!mounted || !user?.isLoggedIn) return null;

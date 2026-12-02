@@ -12,8 +12,26 @@ import { blacklistService } from "../services/blacklist-service";
 import { sendCommentNotification } from "../services/email-service";
 import { parseVideoFromUrl, ParseError } from "./video-parse";
 import { getMusicSourceLabel } from "../utils/music-source";
+import { summarizeArticle, logAiRecord } from "../services/ai-service";
 
 const router = Router();
+
+/** 文章发布后自动生成 AI 概括（已存在则跳过，后台可关闭） */
+async function maybeGenerateAiSummary(post: Post) {
+  if (post.type !== "article" || post.status !== "published") return;
+  if (String(post.aiSummary || "").trim()) return;
+  try {
+    const setting = await SiteSetting.findByPk(1);
+    if (!setting || setting.aiSummaryEnabled === false) return;
+    const summary = await summarizeArticle(setting, post.title || "", post.content || "");
+    if (summary) {
+      await post.update({ aiSummary: summary });
+      triggerRevalidate();
+    }
+  } catch (err: any) {
+    console.error("[ai-summary] auto generate failed:", err?.message || err);
+  }
+}
 
 /** 自动临时封禁时长：1 小时 */
 const AUTO_BAN_DURATION = 60 * 60 * 1000;
@@ -169,6 +187,7 @@ function formatPost(
       type: post.type || "moment",
       title: post.title || "",
       excerpt: getExcerpt(post),
+      aiSummary: post.aiSummary || "",
       cover: post.cover || "",
       category: post.category || "",
       content: post.content,
@@ -393,6 +412,7 @@ router.post(
     body("type").optional().isIn(["moment", "article"]),
     body("title").optional().trim().isLength({ max: 200 }),
     body("excerpt").optional().trim().isLength({ max: 500 }),
+    body("aiSummary").optional().trim().isLength({ max: 6000 }),
     body("cover").optional().trim().isLength({ max: 512 }),
     body("category").optional().trim().isLength({ max: 50 }),
     body("articleType").optional().isIn(["original", "repost", "ai"]),
@@ -422,6 +442,7 @@ router.post(
       type = "moment",
       title = "",
       excerpt = "",
+      aiSummary = "",
       cover = "",
       category = "",
       articleType = "original",
@@ -457,6 +478,7 @@ router.post(
           type,
           title,
           excerpt,
+          aiSummary,
           cover,
           category,
           articleType,
@@ -494,6 +516,7 @@ router.post(
     // 触发首页 ISR 重生成，确保刷新页面立即可见最新动态
     triggerRevalidate();
 
+    if (full) void maybeGenerateAiSummary(full);
     res.status(201).json(formatPost(full));
   }
 );
@@ -508,6 +531,7 @@ router.put(
     body("type").optional().isIn(["moment", "article"]),
     body("title").optional({ nullable: true }).trim().isLength({ max: 200 }),
     body("excerpt").optional({ nullable: true }).trim().isLength({ max: 500 }),
+    body("aiSummary").optional({ nullable: true }).trim().isLength({ max: 6000 }),
     body("cover").optional({ nullable: true }).trim().isLength({ max: 512 }),
     body("category").optional({ nullable: true }).trim().isLength({ max: 50 }),
     body("articleType").optional().isIn(["original", "repost", "ai"]),
@@ -550,6 +574,7 @@ router.put(
       type: req.body.type !== undefined ? req.body.type : post.type,
       title: req.body.title !== undefined ? req.body.title : post.title,
       excerpt: req.body.excerpt !== undefined ? req.body.excerpt : post.excerpt,
+      aiSummary: req.body.aiSummary !== undefined ? req.body.aiSummary : post.aiSummary,
       cover: req.body.cover !== undefined ? req.body.cover : post.cover,
       category: req.body.category !== undefined ? req.body.category : post.category,
       articleType: req.body.articleType !== undefined ? req.body.articleType : post.articleType,
@@ -572,6 +597,7 @@ router.put(
     // 触发首页 ISR 重生成，确保刷新页面看到最新动态
     triggerRevalidate();
 
+    void maybeGenerateAiSummary(post);
     res.json(formatPost(post));
   }
 );

@@ -112,6 +112,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* 中间首页是高频滚动的独立容器，禁止 CSS smooth 与 wheel 转发叠加。 */
+#scroll-root {
+  scroll-behavior: auto;
+}
+
 /* HarmonyOS Sans — 鸿蒙字体，字形比系统字体更细更现代（参考 kam.space） */
 @font-face {
   font-family: 'HarmonyOS Sans';
@@ -1971,6 +1976,163 @@ img.inline-emoji.emoji-error {
   border-color: rgba(255, 255, 255, 0.06);
 }
 
+/* Frosted glass beads: day = clear glass, night = matte gray. */
+.dock-bead {
+  position: relative;
+  display: inline-flex;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  color: #384453;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.16));
+  background-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 10px 28px -14px rgba(15, 23, 42, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.3s ease,
+    box-shadow 0.3s ease;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dock-bead::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.04) 44%, transparent 68%);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.dock-bead::after {
+  content: "";
+  position: absolute;
+  top: 13%;
+  left: 24%;
+  z-index: 2;
+  width: 25%;
+  height: 15%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  filter: blur(3px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.dock-bead:hover {
+  transform: translateY(-1px) scale(1.05);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.24));
+  box-shadow:
+    0 14px 32px -14px rgba(15, 23, 42, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.dock-bead:active {
+  transform: scale(0.95);
+}
+
+.dock-bead.is-active {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.34));
+  box-shadow:
+    0 16px 36px -14px rgba(15, 23, 42, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  transform: translateY(-1px) scale(1.03);
+}
+
+.dock-bead > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dock-bead img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dark .dock-bead {
+  color: rgba(244, 244, 246, 0.9);
+  background: rgba(122, 122, 130, 0.54);
+  background-image: none;
+  box-shadow:
+    0 10px 26px -14px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+.dark .dock-bead::before,
+.dark .dock-bead::after {
+  opacity: 0;
+}
+
+.dark .dock-bead:hover {
+  background: rgba(139, 139, 148, 0.62);
+  box-shadow:
+    0 14px 32px -14px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.dark .dock-bead.is-active {
+  background: rgba(153, 153, 162, 0.68);
+  box-shadow:
+    0 16px 36px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px) scale(1.03);
+}
+
+.misc-totop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .misc-totop {
+    display: inline-flex;
+  }
+}
+.kanle-dock-panel {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: none;
+}
+
+.dark .kanle-dock-panel {
+  background: linear-gradient(155deg, rgba(47, 47, 53, 0.74), rgba(25, 25, 29, 0.82));
+  box-shadow: none;
+}
+
+.liquid-glass-shine {
+  background:
+    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.18) 28%, rgba(255, 255, 255, 0.02) 58%, transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, transparent 52%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.dark .liquid-glass-shine {
+  background:
+    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.1) 30%, transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, transparent 55%);
+  opacity: 0.9;
+}
+
+/* Desktop dock: the glass panel is the only surface; avoid a second inner frame. */
+.kanle-dock-panel .sidebar-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* Cravatar 没有头像时会返回透明图，这里用本地 SVG 兜底。
    有真实头像时图片本身会盖住这层背景。 */
 img[src*="cravatar.com"] {
@@ -1991,4 +2153,453 @@ img[src*="cravatar.com"] {
   0% { transform: scale(0.35); opacity: 0.22; }
   70% { opacity: 0.06; }
   100% { transform: scale(2.2); opacity: 0; }
+}
+/* All-expanded state: keep every section as its own glass card, not one old sidebar. */
+.kanle-dock-panel.is-all {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.kanle-dock-panel.is-all .sidebar-card {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--wechat-white) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.dark .kanle-dock-panel.is-all .sidebar-card {
+  border: 0 !important;
+  background: var(--wechat-white) !important;
+  box-shadow: none !important;
+}
+/* 全部展开时只保留一个缩小按钮，右下角工具也暂时让位。 */
+body:has(.kanle-dock-panel.is-all) #misc {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(0.5rem) !important;
+}
+/* 全宽滚动容器 + 固定圆角遮罩：滚动时顶部/底部圆角不会消失。 */
+@media (min-width: 768px) {
+  #scroll-root.center-scroll-mask {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='1000'%3E%3Crect width='600' height='1000' rx='16' fill='white'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='1000'%3E%3Crect width='600' height='1000' rx='16' fill='white'/%3E%3C/svg%3E");
+    -webkit-mask-size: 600px 100%;
+    mask-size: 600px 100%;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-mode: alpha;
+    mask-mode: alpha;
+  }
+}
+/* 文章正文图片：与前台一致的先隐藏、加载后渐显 */
+.article-content .article-html-segment img:not(.inline-emoji):not([src*="/emoji/"]) {
+  opacity: 0;
+  transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.article-content .article-html-segment img.article-image-ready {
+  opacity: 1 !important;
+}
+@keyframes kanle-sheet-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes kanle-sheet-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes kanle-sheet-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes kanle-sheet-down {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(24px); }
+}
+/* 冬日雪景装饰 */
+.snowflake {
+  position: absolute;
+  top: -6vh;
+  display: block;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.42);
+  animation-name: kanle-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.dark .snowflake {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+@keyframes kanle-snowfall {
+  0% {
+    transform: translate3d(0, -8vh, 0) scale(0.8);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 20px), 52vh, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 112vh, 0) scale(0.75);
+  }
+}
+/* 呼吸加载：用于视频解析、图片预览、文章/动态详情骨架 */
+@keyframes kanle-breathe {
+  0%, 100% { opacity: 0.35; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+
+.animate-breathe {
+  animation: kanle-breathe 2.1s ease-in-out infinite;
+}
+
+.animate-breathe-delayed {
+  animation: kanle-breathe 2.1s ease-in-out infinite;
+  animation-delay: 0.35s;
+}
+/* ── 四季桌面背景 ── */
+.season-scene {
+  --season-accent: rgba(148, 163, 184, 0.2);
+}
+
+.season-sky {
+  background:
+    radial-gradient(ellipse at 18% 8%, rgba(191, 219, 254, 0.12), transparent 44%),
+    radial-gradient(ellipse at 82% 14%, rgba(196, 181, 253, 0.09), transparent 42%);
+}
+
+.season-winter .snow-ground {
+  background: linear-gradient(to top, rgba(226, 232, 240, 0.4), rgba(226, 232, 240, 0.08) 45%, transparent);
+  mask-image: linear-gradient(to top, #000 30%, transparent 100%);
+}
+
+.dark .season-winter .snow-ground {
+  background: linear-gradient(to top, rgba(148, 163, 184, 0.18), rgba(148, 163, 184, 0.04) 45%, transparent);
+}
+
+.snowman-bob {
+  color: #64748b;
+  transform-origin: bottom center;
+  animation: kanle-snowman-bob 5.5s ease-in-out infinite;
+  filter: drop-shadow(0 12px 22px rgba(15, 23, 42, 0.18));
+}
+
+@keyframes kanle-snowman-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-5px) rotate(1deg); }
+}
+
+.season-spring .season-sky {
+  background:
+    radial-gradient(ellipse at 20% 8%, rgba(251, 207, 232, 0.16), transparent 42%),
+    radial-gradient(ellipse at 82% 18%, rgba(187, 247, 208, 0.13), transparent 45%);
+}
+
+.spring-glow {
+  background: rgba(251, 207, 232, 0.2);
+  filter: blur(70px);
+}
+
+.spring-ground {
+  background: linear-gradient(to top, rgba(74, 222, 128, 0.2), rgba(74, 222, 128, 0.03) 48%, transparent);
+  mask-image: linear-gradient(to top, #000 35%, transparent 100%);
+}
+
+.dark .spring-ground {
+  background: linear-gradient(to top, rgba(34, 197, 94, 0.12), transparent 75%);
+}
+
+.season-sprout {
+  position: absolute;
+  transform-origin: bottom center;
+  animation: kanle-sprout 2.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes kanle-sprout {
+  0% { transform: scaleY(0.05) scaleX(0.7); opacity: 0; }
+  55% { opacity: 1; }
+  100% { transform: scaleY(1) scaleX(1); opacity: 1; }
+}
+
+.spring-petal {
+  position: absolute;
+  top: -5vh;
+  border-radius: 60% 40% 55% 45%;
+  background: #f9a8d4;
+  animation-name: kanle-petal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.dark .spring-petal {
+  background: #fbcfe8;
+  opacity: 0.65;
+}
+
+@keyframes kanle-petal-fall {
+  0% { transform: translate3d(0, -6vh, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate3d(var(--snow-drift, 24px), 108vh, 0) rotate(420deg); opacity: 0.15; }
+}
+
+.season-grass {
+  background-image: repeating-linear-gradient(
+    84deg,
+    transparent 0 9px,
+    rgba(34, 197, 94, 0.3) 9px 10.5px,
+    transparent 10.5px 21px
+  );
+  mask-image: linear-gradient(to top, #000, transparent);
+  transform-origin: bottom center;
+  animation: kanle-grass-sway 4.2s ease-in-out infinite;
+}
+
+.summer-grass {
+  background-image: repeating-linear-gradient(
+    80deg,
+    transparent 0 8px,
+    rgba(22, 163, 74, 0.42) 8px 9.5px,
+    transparent 9.5px 19px
+  );
+}
+
+@keyframes kanle-grass-sway {
+  0%, 100% { transform: skewX(-2deg) scaleY(1); }
+  50% { transform: skewX(2deg) scaleY(1.04); }
+}
+
+.season-summer .season-sky {
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(253, 224, 71, 0.13), transparent 44%),
+    radial-gradient(ellipse at 18% 10%, rgba(134, 239, 172, 0.13), transparent 42%);
+}
+
+.summer-glow {
+  background: rgba(253, 224, 71, 0.16);
+  filter: blur(85px);
+}
+
+.summer-ground {
+  background: linear-gradient(to top, rgba(22, 163, 74, 0.2), rgba(22, 163, 74, 0.02) 48%, transparent);
+  mask-image: linear-gradient(to top, #000 35%, transparent 100%);
+}
+
+.dark .summer-ground {
+  background: linear-gradient(to top, rgba(34, 197, 94, 0.14), transparent 75%);
+}
+
+.season-tree {
+  transform-origin: bottom center;
+  animation: kanle-tree-sway 6s ease-in-out infinite;
+  filter: drop-shadow(0 16px 28px rgba(15, 23, 42, 0.16));
+}
+
+.season-canopy {
+  transform-origin: center bottom;
+  animation: kanle-canopy-sway 4.8s ease-in-out infinite;
+}
+
+@keyframes kanle-tree-sway {
+  0%, 100% { transform: rotate(-1.2deg); }
+  50% { transform: rotate(1.4deg); }
+}
+
+@keyframes kanle-canopy-sway {
+  0%, 100% { transform: scale(1) rotate(-0.7deg); }
+  50% { transform: scale(1.015) rotate(1deg); }
+}
+
+.wind-line {
+  position: absolute;
+  left: -20%;
+  height: 1.5px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, transparent, rgba(134, 239, 172, 0.55), transparent);
+  animation-name: kanle-wind-sweep;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  opacity: 0;
+  filter: blur(0.2px);
+}
+
+.dark .wind-line {
+  background: linear-gradient(to right, transparent, rgba(187, 247, 208, 0.35), transparent);
+}
+
+@keyframes kanle-wind-sweep {
+  0% { transform: translateX(0) skewX(-10deg); opacity: 0; }
+  15% { opacity: 0.8; }
+  80% { opacity: 0.35; }
+  100% { transform: translateX(130vw) skewX(-10deg); opacity: 0; }
+}
+
+.season-autumn .season-sky {
+  background:
+    radial-gradient(ellipse at 18% 4%, rgba(251, 146, 60, 0.15), transparent 44%),
+    radial-gradient(ellipse at 84% 12%, rgba(253, 186, 116, 0.1), transparent 40%);
+}
+
+.autumn-glow {
+  background: rgba(251, 146, 60, 0.18);
+  filter: blur(80px);
+}
+
+.autumn-ground {
+  background: linear-gradient(to top, rgba(249, 115, 22, 0.18), rgba(249, 115, 22, 0.02) 48%, transparent);
+  mask-image: linear-gradient(to top, #000 35%, transparent 100%);
+}
+
+.dark .autumn-ground {
+  background: linear-gradient(to top, rgba(234, 88, 12, 0.12), transparent 75%);
+}
+
+.autumn-tree {
+  filter: drop-shadow(0 16px 28px rgba(120, 53, 15, 0.2));
+}
+
+.maple-leaf {
+  position: absolute;
+  top: -8vh;
+  color: #fb923c;
+  animation-name: kanle-maple-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.dark .maple-leaf {
+  color: #fdba74;
+}
+
+@keyframes kanle-maple-fall {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  50% { transform: translate3d(calc(var(--leaf-drift, 40px) * 0.6), 48vh, 0) rotate(calc(var(--leaf-rotate, 180deg) + 180deg)); }
+  100% { transform: translate3d(var(--leaf-drift, 40px), 110vh, 0) rotate(calc(var(--leaf-rotate, 180deg) + 540deg)); opacity: 0.12; }
+}
+
+.autumn-leaves-ground {
+  background-image:
+    radial-gradient(circle at 12% 60%, rgba(251, 146, 60, 0.45) 0 3px, transparent 4px),
+    radial-gradient(circle at 28% 40%, rgba(249, 115, 22, 0.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 47% 70%, rgba(253, 186, 116, 0.4) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 68% 35%, rgba(251, 146, 60, 0.4) 0 2px, transparent 3px),
+    radial-gradient(circle at 86% 62%, rgba(249, 115, 22, 0.35) 0 3px, transparent 4px);
+  mask-image: linear-gradient(to top, #000, transparent);
+}
+
+.season-winter .season-sky {
+  background:
+    radial-gradient(ellipse at 18% 6%, rgba(191, 219, 254, 0.13), transparent 44%),
+    radial-gradient(ellipse at 82% 14%, rgba(196, 181, 253, 0.08), transparent 42%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake,
+  .spring-petal,
+  .maple-leaf,
+  .wind-line,
+  .snowman-bob,
+  .season-tree,
+  .season-canopy,
+  .season-grass,
+  .season-sprout {
+    animation: none !important;
+  }
+}
+.summer-leaf {
+  position: absolute;
+  left: -6%;
+  border-radius: 70% 30% 65% 35%;
+  background: #22c55e;
+  opacity: 0.55;
+  animation-name: kanle-summer-leaf-fly;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.dark .summer-leaf {
+  background: #4ade80;
+  opacity: 0.45;
+}
+
+@keyframes kanle-summer-leaf-fly {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.65; }
+  55% { transform: translate3d(56vw, 9vh, 0) rotate(220deg); }
+  100% { transform: translate3d(116vw, 2vh, 0) rotate(520deg); opacity: 0.1; }
+}
+/* 更自然的冬日层次 */
+.winter-moon {
+  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.72), rgba(226, 232, 240, 0.18) 55%, transparent 72%);
+  filter: blur(1px);
+  opacity: 0.65;
+  box-shadow: 0 0 80px 30px rgba(226, 232, 240, 0.12);
+}
+
+.dark .winter-moon {
+  opacity: 0.28;
+}
+
+.snow-mountains {
+  opacity: 0.85;
+  filter: blur(0.2px);
+}
+
+.dark .snow-mountains {
+  opacity: 0.45;
+}
+
+.snowman-bob {
+  filter: drop-shadow(0 18px 26px rgba(15, 23, 42, 0.22));
+}
+.winter-star {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+  animation: kanle-star-twinkle 3.8s ease-in-out infinite;
+}
+
+@keyframes kanle-star-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 0.85; transform: scale(1.25); }
+}
+
+.winter-pine {
+  transform-origin: bottom center;
+  animation: kanle-pine-sway 6.5s ease-in-out infinite;
+  filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.22));
+}
+
+@keyframes kanle-pine-sway {
+  0%, 100% { transform: rotate(-0.7deg); }
+  50% { transform: rotate(0.8deg); }
+}
+
+.winter-cabin {
+  filter: drop-shadow(0 16px 28px rgba(15, 23, 42, 0.26));
+}
+
+.season-winter .season-sky {
+  background:
+    linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(30, 41, 59, 0.12) 42%, transparent 70%),
+    radial-gradient(ellipse at 82% 8%, rgba(191, 219, 254, 0.18), transparent 38%),
+    radial-gradient(ellipse at 18% 30%, rgba(147, 197, 253, 0.08), transparent 45%);
+}
+
+.dark .season-winter .season-sky {
+  background:
+    linear-gradient(180deg, rgba(2, 6, 23, 0.5) 0%, rgba(15, 23, 42, 0.22) 45%, transparent 75%),
+    radial-gradient(ellipse at 82% 8%, rgba(191, 219, 254, 0.16), transparent 40%);
 }
