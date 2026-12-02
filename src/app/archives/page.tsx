@@ -16,11 +16,11 @@ import { getApiUrl } from "@/lib/api-fetch";
 const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
-export const revalidate = 10;
+export const revalidate = 300;
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 300 } });
     const owner: User = res.ok ? await res.json() : fallbackOwner;
     return {
       title: `${owner.nickname} 的归档`,
@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 300 } });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
@@ -46,7 +46,7 @@ async function getOwnerPosts(ownerId: string) {
   try {
     const res = await fetch(
       `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}`,
-      { next: { revalidate: 10 } }
+      { next: { revalidate: 300 } }
     );
     if (!res.ok) return { data: [], hasMore: false };
     const json = await res.json();
@@ -58,7 +58,7 @@ async function getOwnerPosts(ownerId: string) {
 
 async function getSettings() {
   try {
-    const res = await fetch(`${API_URL}/settings`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/settings`, { next: { revalidate: 300 } });
     if (!res.ok) return null;
     return await res.json();
   } catch {

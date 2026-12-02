@@ -8,6 +8,7 @@ import EmojiFadeController from "@/components/EmojiFadeController";
 import { getApiUrl } from "@/lib/api-fetch";
 
 const API_URL = getApiUrl();
+const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "");
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -29,8 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
   try {
     const [settingsRes, ownerRes] = await Promise.all([
-      fetch(`${API_URL}/settings`, { next: { revalidate: 60 } }),
-      fetch(`${API_URL}/users/owner`, { next: { revalidate: 60 } }),
+      fetch(`${API_URL}/settings`, { next: { revalidate: 300 } }),
+      fetch(`${API_URL}/users/owner`, { next: { revalidate: 300 } }),
     ]);
 
     if (settingsRes.ok) {
@@ -103,7 +104,7 @@ export default async function RootLayout({
   let rssEnabled = true;
   let analyticsCode = "";
   try {
-    const settingsRes = await fetch(`${API_URL}/settings`, { next: { revalidate: 60 } });
+    const settingsRes = await fetch(`${API_URL}/settings`, { next: { revalidate: 300 } });
     if (settingsRes.ok) {
       const settings = await settingsRes.json();
       if (settings.fontUrl) fontUrl = settings.fontUrl;
@@ -117,6 +118,12 @@ export default async function RootLayout({
   return (
     <html lang="zh-CN" className="h-full antialiased" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
+        {BACKEND_ORIGIN && (
+          <>
+            <link rel="preconnect" href={BACKEND_ORIGIN} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={BACKEND_ORIGIN} />
+          </>
+        )}
         <link
           rel="preload"
           href="/fonts/HarmonyOS_Sans_Regular.woff2"
