@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
-import { BookUser, Camera, ExternalLink, Eye, EyeOff, LayoutDashboard, Link2, Lock, LogOut, MoreVertical, Rss, UserRound } from "lucide-react";
+import { BookUser, Bell, Camera, ExternalLink, Eye, EyeOff, LayoutDashboard, Link2, Lock, LogOut, Maximize2, Minimize2, MoreVertical, Rss, UserRound } from "lucide-react";
 import { User as UserType } from "@/lib/mock-data";
 import { cravatarUrl } from "@/lib/avatar";
 import { getImageUrl } from "@/lib/site-settings-store";
 import { PublishModal, type LoggedInUser } from "@/components/TopBar";
 import { SocialIcon, getSocialPlatform } from "@/components/SocialIcons";
 import AdminNotifications from "@/components/AdminNotifications";
+import NotificationBadge from "@/components/NotificationBadge";
+import { useDockReveal } from "@/lib/use-dock-reveal";
 
 interface FriendLink {
   id: string;
@@ -87,42 +90,142 @@ export default function Sidebar({ owner }: SidebarProps) {
   const rssLoadingRef = useRef(false);
   const [sidebarTab, setSidebarTab] = useState<"friends" | "rss">("friends");
   const [loggedIn, setLoggedIn] = useState<LoggedInUser | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const { revealed, setHovered } = useDockReveal();
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [loggedIn]);
   const [showLogin, setShowLogin] = useState(false);
   const [showPublish, setShowPublish] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(false);
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
+  const [activeDock, setActiveDock] = useState<"profile" | "notifications" | "friends" | "all" | null>(null);
+  const [renderedDock, setRenderedDock] = useState<"profile" | "notifications" | "friends" | "all" | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [allPinned, setAllPinned] = useState(false);
 
-  // 桌面端：侧边栏跟随主内容区同步滚动（1:1，丝滑体验）
+  const dockRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelDockClose = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const openDock = (key: "profile" | "notifications" | "friends") => {
+    cancelDockClose();
+    setActiveDock(key);
+  };
+
+  const scheduleDockClose = () => {
+    if (pinned || activeDock === "all") return;
+    cancelDockClose();
+    closeTimerRef.current = setTimeout(() => setActiveDock(null), 180);
+  };
+
+  const toggleDock = (key: "profile" | "notifications" | "friends") => {
+    if (activeDock === key && pinned) {
+      setPinned(false);
+      setActiveDock(null);
+      return;
+    }
+    setActiveDock(key);
+    setPinned(true);
+  };
+
   useEffect(() => {
-    const checkDesktop = () => setIsDesktop(window.innerWidth >= 1024);
-    checkDesktop();
-    window.addEventListener("resize", checkDesktop);
-    return () => window.removeEventListener("resize", checkDesktop);
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (userMenuPortalRef.current?.contains(target)) return;
+      if (target.closest("[data-dock-root]")) return;
+      if (dockRef.current && !dockRef.current.contains(target)) {
+        setActiveDock(null);
+        setPinned(false);
+        setAllPinned(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setActiveDock(null);
+        setPinned(false);
+        setAllPinned(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      cancelDockClose();
+    };
   }, []);
 
+  // 桌面端侧边栏不再跟随主内容同步滚动；改为独立面板滚动。
+
+  // 关闭时保留内容到面板收缩结束，避免内容瞬间消失。
   useEffect(() => {
-    if (!isDesktop) return;
-    const scrollRoot = document.getElementById("scroll-root");
-    const sidebar = sidebarScrollRef.current;
-    if (!scrollRoot || !sidebar) return;
+    if (activeDock) {
+      setRenderedDock(activeDock);
+      return;
+    }
+    const timer = setTimeout(() => setRenderedDock(null), 520);
+    return () => clearTimeout(timer);
+  }, [activeDock]);
 
-    let rafId: number | null = null;
-    const sync = () => {
-      rafId = null;
-      sidebar.scrollTop = scrollRoot.scrollTop;
+  // 面板关闭或切换时，三点菜单同步收起。
+  useEffect(() => {
+    if (activeDock !== "profile" && activeDock !== "all") setShowUserMenu(false);
+  }, [activeDock]);
+
+  // 全局“全部打开 / 全部关闭”控制左右两侧 dock。
+  useEffect(() => {
+    const onAllDocks = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === "open" || detail === "open-pin") {
+        cancelDockClose();
+        setActiveDock("all");
+        setRenderedDock("all");
+        setPinned(detail === "open-pin");
+        setAllPinned(detail === "open-pin");
+      } else {
+        setActiveDock(null);
+        setPinned(false);
+        setAllPinned(false);
+      }
     };
-    const onScroll = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(sync);
+    window.addEventListener("kanle:dock-all", onAllDocks);
+    return () => window.removeEventListener("kanle:dock-all", onAllDocks);
+  }, []);
+
+  // 全部展开时，鼠标可以自由移动到左右任意卡片；离开所有 dock 才自动收起。
+  // 点击后 allPinned = true，变成常驻，直到缩小/点击外部/按 Esc。
+  useEffect(() => {
+    if (activeDock !== "all" || allPinned) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const onMove = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest("[data-dock-root]")) {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return;
+      }
+      if (timer) return;
+      timer = setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "close" }));
+      }, 450);
     };
 
-    scrollRoot.addEventListener("scroll", onScroll, { passive: true });
-    sync();
+    document.addEventListener("mousemove", onMove, { passive: true });
     return () => {
-      scrollRoot.removeEventListener("scroll", onScroll);
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      document.removeEventListener("mousemove", onMove);
+      if (timer) clearTimeout(timer);
     };
-  }, [isDesktop]);
+  }, [activeDock, allPinned]);
 
   // Inline login form state
   const [account, setAccount] = useState("");
@@ -134,6 +237,9 @@ export default function Sidebar({ owner }: SidebarProps) {
   // 三点菜单（后台管理 / 退出登录）
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const userMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const userMenuPortalRef = useRef<HTMLDivElement | null>(null);
+  const [userMenuPos, setUserMenuPos] = useState<{ top: number; left: number } | null>(null);
 
   // Site info from backend /api/settings
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
@@ -142,9 +248,14 @@ export default function Sidebar({ owner }: SidebarProps) {
   useEffect(() => {
     if (!showUserMenu) return;
     const onClickAway = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setShowUserMenu(false);
+      const target = e.target as Node;
+      if (
+        userMenuRef.current?.contains(target) ||
+        userMenuPortalRef.current?.contains(target)
+      ) {
+        return;
       }
+      setShowUserMenu(false);
     };
     document.addEventListener("mousedown", onClickAway);
     return () => document.removeEventListener("mousedown", onClickAway);
@@ -274,6 +385,21 @@ export default function Sidebar({ owner }: SidebarProps) {
     window.location.reload();
   };
 
+  const toggleUserMenu = () => {
+    if (showUserMenu) {
+      setShowUserMenu(false);
+      return;
+    }
+    const rect = userMenuButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 144;
+    setUserMenuPos({
+      top: Math.min(rect.bottom + 6, window.innerHeight - 116),
+      left: Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8),
+    });
+    setShowUserMenu(true);
+  };
+
   const handleLogin = async () => {
     if (!account.trim() || !password.trim()) {
       setLoginError("请输入用户名和密码");
@@ -341,11 +467,130 @@ export default function Sidebar({ owner }: SidebarProps) {
     socialLinks = [];
   }
 
+  const dockRevealed = revealed || activeDock !== null;
+
   return (
-    <aside data-sidebar className="hidden lg:block lg:fixed lg:top-6 lg:left-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
-      <div ref={sidebarScrollRef} className="no-scrollbar space-y-4 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:overscroll-contain">
-        {/* Owner info card */}
-        <div className="sidebar-card p-4">
+    <div
+      ref={dockRef}
+      data-sidebar
+      data-dock-root
+      className={`hidden xl:flex xl:fixed xl:z-30 xl:items-center xl:gap-3 transition-opacity duration-300 ${activeDock === "all" ? "xl:left-[calc(50%+308px)] xl:top-3 xl:translate-y-0" : "xl:left-[calc(50%+314px)] xl:top-[35%] xl:-translate-y-1/2"} ${dockRevealed ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      onMouseEnter={() => {
+        setHovered(true);
+        cancelDockClose();
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+        scheduleDockClose();
+      }}
+    >
+      {/* 右侧圆球：全部打开 / 全部关闭 / 个人资料 / 通知 / 友链 */}
+      <div className={activeDock === "all" ? "absolute bottom-3 left-3 z-10" : "flex flex-col items-center gap-3"}>
+        {activeDock !== "all" && (
+          <>
+            <button
+              type="button"
+              onClick={() => toggleDock("profile")}
+              onMouseEnter={() => openDock("profile")}
+              aria-label="展开个人资料和登录"
+              title={loggedIn ? "个人资料" : "登录"}
+              className={`dock-bead ${activeDock === "profile" ? "is-active" : ""}`}
+            >
+              {loggedIn && (loggedIn.avatar || owner.avatar) && !avatarFailed ? (
+                <img
+                  src={getImageUrl(loggedIn.avatar || owner.avatar)}
+                  alt=""
+                  draggable={false}
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <UserRound className="relative h-[18px] w-[18px]" />
+              )}
+            </button>
+
+            {loggedIn && (
+              <button
+                type="button"
+                onClick={() => toggleDock("notifications")}
+                onMouseEnter={() => openDock("notifications")}
+                aria-label="展开通知"
+                title="通知"
+                className={`dock-bead ${activeDock === "notifications" ? "is-active" : ""}`}
+              >
+                <Bell className="relative h-[18px] w-[18px]" />
+                <NotificationBadge />
+              </button>
+            )}
+
+            {(!friendsLoaded || friendLinks.length > 0) && (
+              <button
+                type="button"
+                onClick={() => toggleDock("friends")}
+                onMouseEnter={() => openDock("friends")}
+                aria-label="展开友链和友圈"
+                title="友链 / 友圈"
+                className={`dock-bead ${activeDock === "friends" ? "is-active" : ""}`}
+              >
+                <Link2 className="relative h-[18px] w-[18px]" />
+              </button>
+            )}
+
+            <div className="my-0.5 h-px w-6 rounded-full bg-black/10 dark:bg-white/15" />
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            if (activeDock === "all" && allPinned) {
+              window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "close" }));
+            } else {
+              window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "open-pin" }));
+            }
+          }}
+          onMouseEnter={() => {
+            if (activeDock !== "all") {
+              window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "open" }));
+            }
+          }}
+          aria-label={activeDock === "all" ? (allPinned ? "全部收起" : "固定全部展开") : "全部展开"}
+          title={activeDock === "all" ? (allPinned ? "全部收起" : "固定全部展开") : "全部展开"}
+          className={`dock-bead ${activeDock === "all" ? "is-active" : ""}`}
+        >
+          {activeDock === "all" ? (
+            <Minimize2 className="relative h-[18px] w-[18px]" />
+          ) : (
+            <Maximize2 className="relative h-[18px] w-[18px]" />
+          )}
+        </button>
+      </div>
+
+      {/* 面板从右侧圆球向左展开 */}
+      <div className={activeDock === "all" ? "relative" : "absolute left-full top-1/2 ml-3 -translate-y-1/2"}>
+      <div
+        className={`kanle-dock-panel ${activeDock === "all" ? "is-all" : ""} relative overflow-hidden rounded-[24px] bg-white/70 backdrop-blur-2xl backdrop-saturate-150 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-[#2b2b30]/65 ${
+          activeDock === "all" ? "w-[clamp(260px,calc(50vw-390px),320px)]" : "w-[240px] xl:w-[260px]"
+        } origin-left ${
+          activeDock ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-2 scale-[0.98] opacity-0"
+        }`}
+        onPointerDown={() => {
+          if (activeDock === "all") {
+            if (!allPinned) window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "open-pin" }));
+          } else {
+            setPinned(true);
+          }
+        }}
+        onFocusCapture={() => {
+          if (activeDock === "all") {
+            if (!allPinned) window.dispatchEvent(new CustomEvent("kanle:dock-all", { detail: "open-pin" }));
+          } else {
+            setPinned(true);
+          }
+        }}
+      >
+        <div ref={sidebarScrollRef} className={`no-scrollbar ${activeDock === "all" ? "max-h-[calc(100vh-1.5rem)] space-y-3 overflow-y-auto p-3 pb-16" : "max-h-[min(72vh,680px)] space-y-3 overflow-y-auto p-3"}`}>
+          {/* Owner info card */}
+          <div className={`sidebar-card p-4 ${renderedDock === "profile" || renderedDock === "all" ? "" : "hidden"}`}>
           {/* Social links */}
           {!settingsLoaded ? (
             <div className="flex flex-wrap justify-center gap-2.5">
@@ -399,43 +644,19 @@ export default function Sidebar({ owner }: SidebarProps) {
                   <Camera className="h-3.5 w-3.5" />
                   发表动态
                 </button>
-                {/* 三点菜单：后台管理 + 退出登录 */}
+                {/* 三点菜单：后台管理 + 退出登录（通过 Portal 渲染，避免被玻璃面板裁切） */}
                 <div ref={userMenuRef} className="relative">
                   <button
+                    ref={userMenuButtonRef}
                     type="button"
-                    onClick={() => setShowUserMenu((v) => !v)}
+                    onClick={toggleUserMenu}
                     className="flex items-center justify-center rounded-lg bg-wechat-hover px-3 py-2 text-wechat-time transition-colors hover:bg-gray-300 dark:bg-white/5 dark:hover:bg-white/10"
                     title="更多"
                     aria-label="更多操作"
+                    aria-expanded={showUserMenu}
                   >
                     <MoreVertical className="h-3.5 w-3.5" />
                   </button>
-                  {showUserMenu && (
-                    <div className="animate-dropdown-in absolute right-0 top-full z-50 mt-1.5 w-36 overflow-hidden rounded-xl border border-wechat-border bg-wechat-white shadow-xl dark:border-white/10 dark:bg-[#2c2c30]">
-                      <Link
-                        href="/admin"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setShowUserMenu(false)}
-                        className="flex items-center gap-2 px-3.5 py-2.5 text-xs text-wechat-text transition-colors hover:bg-wechat-hover dark:hover:bg-white/10"
-                      >
-                        <LayoutDashboard className="h-3.5 w-3.5" />
-                        后台管理
-                      </Link>
-                      <div className="h-px bg-wechat-border dark:bg-white/10" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowUserMenu(false);
-                          handleLogout();
-                        }}
-                        className="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs text-red-500 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
-                      >
-                        <LogOut className="h-3.5 w-3.5" />
-                        退出登录
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             ) : showLogin ? (
@@ -487,7 +708,7 @@ export default function Sidebar({ owner }: SidebarProps) {
                       setAccount("");
                       setPassword("");
                     }}
-                    className="rounded-lg bg-wechat-hover px-3 py-2 text-[13px] font-medium text-wechat-time transition-colors hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20"
+                    className="rounded-lg bg-wechat-hover px-3 py-2 text-[13px] font-medium text-wechat-time transition-colors hover:bg-gray-300 dark:bg-white/30 dark:hover:bg-white/30"
                   >
                     取消
                   </button>
@@ -507,11 +728,15 @@ export default function Sidebar({ owner }: SidebarProps) {
         </div>
 
         {/* Notifications card — 仅登录博主可见 */}
-        {loggedIn && <AdminNotifications variant="sidebar" />}
+        {loggedIn && (
+          <div className={renderedDock === "notifications" || renderedDock === "all" ? "" : "hidden"}>
+            <AdminNotifications variant="sidebar" active={renderedDock === "notifications" || renderedDock === "all"} />
+          </div>
+        )}
 
         {/* Friend links / RSS card — 仅在有友链时显示 */}
         {(!friendsLoaded || friendLinks.length > 0) && (
-          <div className="sidebar-card p-4">
+          <div className={`sidebar-card p-4 ${renderedDock === "friends" || renderedDock === "all" ? "" : "hidden"}`}>
             {/* 友链/友圈 切换 tab */}
             <div className="mb-3 flex gap-1">
               <button
@@ -715,6 +940,43 @@ export default function Sidebar({ owner }: SidebarProps) {
         )}
       </div>
 
+      </div>
+      </div>
+
+      {/* 三点菜单 Portal：固定在视口上，不受玻璃面板 overflow 裁切 */}
+      {showUserMenu && userMenuPos && typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={userMenuPortalRef}
+            style={{ position: "fixed", top: userMenuPos.top, left: userMenuPos.left }}
+            className="animate-dropdown-in z-[10000] w-36 overflow-hidden rounded-xl border border-wechat-border bg-wechat-white shadow-xl dark:border-white/10 dark:bg-[#2c2c30]"
+          >
+            <Link
+              href="/admin"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setShowUserMenu(false)}
+              className="flex items-center gap-2 px-3.5 py-2.5 text-xs text-wechat-text transition-colors hover:bg-wechat-hover dark:hover:bg-white/10"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              后台管理
+            </Link>
+            <div className="h-px bg-wechat-border dark:bg-white/30" />
+            <button
+              type="button"
+              onClick={() => {
+                setShowUserMenu(false);
+                handleLogout();
+              }}
+              className="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs text-red-500 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              退出登录
+            </button>
+          </div>,
+          document.body
+        )}
+
       {/* Publish Modal */}
       {showPublish && loggedIn && (
         <PublishModal
@@ -726,6 +988,6 @@ export default function Sidebar({ owner }: SidebarProps) {
           }}
         />
       )}
-    </aside>
+    </div>
   );
 }

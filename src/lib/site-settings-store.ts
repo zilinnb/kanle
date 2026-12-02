@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { cdnUrl } from "./upload";
+import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds } from "./season-backgrounds";
 
 /**
  * 前后端分离部署（如 EdgeOne 前端 + 独立服务器后端）时，
@@ -9,7 +10,7 @@ const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\
 
 function withBackendOrigin(url: string): string {
   if (!url) return url;
-  if (BACKEND_ORIGIN && url.startsWith("/uploads/")) {
+  if (BACKEND_ORIGIN && (url.startsWith("/uploads/") || url.startsWith("/api/"))) {
     return `${BACKEND_ORIGIN}${url}`;
   }
   return url;
@@ -38,10 +39,14 @@ interface SiteSettingsState {
   backgroundImages: string[];
   /** 广告是否在归档页显示 */
   adOnArchives: boolean;
+  /** 是否启用简约侧栏（左右小球模式） */
+  minimalMode: boolean;
   /** 默认文章封面（博主个人资料背景图），文章未设置封面时使用 */
   defaultCover: string;
   /** 进入网站是否自动播放歌单音乐 */
   musicAutoplay: boolean;
+  /** 四季自定义背景，每季可配置多套，前台随机使用 */
+  seasonBackgrounds: SeasonBackgrounds;
   /** 图片 CDN 代理地址（空则用原图）。格式：https://cdn.example.com/src= （直接拼接原图地址） */
   cdnProxyUrl: string;
   loaded: boolean;
@@ -101,8 +106,10 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
   beianUrl: "",
   backgroundImages: [],
   adOnArchives: false,
+  minimalMode: true,
   defaultCover: "",
   musicAutoplay: false,
+  seasonBackgrounds: emptySeasonBackgrounds(),
   loaded: false,
   fetchSettings: async () => {
     if (get().loaded) return;
@@ -135,8 +142,10 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
         beianUrl: data.beianUrl ?? "",
         backgroundImages: bgImages,
         adOnArchives: data.adOnArchives ?? false,
+        minimalMode: data.minimalMode ?? true,
         defaultCover: data.defaultCover ?? "",
         musicAutoplay: data.musicAutoplay ?? false,
+        seasonBackgrounds: parseSeasonBackgrounds(data.seasonBackgrounds),
         cdnProxyUrl: data.cdnProxyUrl ?? "",
         loaded: true,
       });

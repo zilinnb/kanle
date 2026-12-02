@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, X, Image as ImageIcon, MapPin, Heart, MessageSquare, Pin, Link2, FolderOpen, Sparkles, SpellCheck } from "lucide-react";
+import { ArrowLeft, Loader2, X, Image as ImageIcon, MapPin, Heart, MessageSquare, Pin, Link2, FolderOpen, Sparkles } from "lucide-react";
 import ArticleEditor, { buildMusicEmbedHtml, buildLinkCardHtml, buildVideoEmbedHtml } from "@/components/ArticleEditor";
 import MediaPicker from "@/components/MediaPicker";
 import { apiFetch, getToken } from "@/lib/api-fetch";
@@ -14,17 +14,31 @@ interface ArticleEditorPageProps {
   articleId?: string;
 }
 
-interface AiIssue {
-  original: string;
-  corrected: string;
-  reason?: string;
+type AiAction =
+  | "typo"
+  | "polish"
+  | "expand"
+  | "shorten"
+  | "format"
+  | "continue"
+  | "generate"
+  | "custom";
+
+interface AiSkill {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
 }
 
 interface AiResult {
-  mode: "typo" | "rewrite";
-  issues?: AiIssue[];
-  correctedText?: string;
-  rewrittenHtml?: string;
+  action: AiAction;
+  html?: string;
+  title?: string;
+  summary?: string;
+  imageUrl?: string;
+  imageError?: string;
+  selectedText?: string;
 }
 
 function htmlToPlainText(html: string): string {
@@ -52,9 +66,18 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
-  const [aiLoading, setAiLoading] = useState<null | "typo" | "rewrite">(null);
+  const [aiLoading, setAiLoading] = useState<AiAction | null>(null);
   const [aiResult, setAiResult] = useState<AiResult | null>(null);
   const [aiError, setAiError] = useState("");
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiInstruction, setAiInstruction] = useState("");
+  const [aiSkills, setAiSkills] = useState<AiSkill[]>([]);
+  const [selectedSkill, setSelectedSkill] = useState("");
+  const [aiSummary, setAiSummary] = useState("");
+  const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
+  const [aiCoverLoading, setAiCoverLoading] = useState(false);
+  const [aiImageLoading, setAiImageLoading] = useState(false);
+  const [generateImages, setGenerateImages] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   // 编辑模式：加载完成后记录初始快照，用于判断是否有未保存改动
   const initialSnapshotRef = useRef<{ title: string; content: string } | null>(null);
@@ -67,6 +90,7 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         if (!res.ok) throw new Error("加载失败");
         const data = await res.json();
         setTitle(data.title || "");
+        setAiSummary(data.aiSummary || "");
         let mergedContent = data.content || "";
 
         // 旧数据兼容：将独立的 music/linkCard/video 字段注入到 content 中作为内联嵌入块
@@ -171,24 +195,49 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
     [handleCoverUpload]
   );
 
+  const loadSkills = useCallback(async () => {
+    try {
+      const res = await apiFetch("/ai/skills");
+      if (!res.ok) return;
+      const data = await res.json();
+      setAiSkills(Array.isArray(data.skills) ? data.skills : []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (aiPanelOpen) loadSkills();
+  }, [aiPanelOpen, loadSkills]);
+
   const handleAi = useCallback(
-    async (mode: "typo" | "rewrite") => {
+    async (action: AiAction, instructionOverride?: string) => {
       const plain = htmlToPlainText(content);
-      if (!plain) {
+      if (action !== "generate" && !plain && !content.includes("<img")) {
         alert("正文为空，无法处理");
         return;
       }
-      setAiLoading(mode);
+      const instruction = (instructionOverride ?? aiInstruction).trim();
+      if (action === "generate" && !instruction) {
+        alert("请先写下你的想法，再让 AI 生成文章");
+        return;
+      }
+      const selectedText = window.getSelection()?.toString().trim() || "";
+      setAiLoading(action);
       setAiError("");
       setAiResult(null);
       try {
-        const res = await apiFetch("/ai/article", {
+        const res = await apiFetch("/ai/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            mode,
+            action,
             title,
-            text: mode === "typo" ? plain : content,
+            html: content,
+            instruction,
+            skillId: selectedSkill,
+            selectedText: action === "generate" ? "" : selectedText,
+            generateImages: action === "generate" ? generateImages : false,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -196,30 +245,162 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
           setAiError(data.message || "AI 处理失败");
           return;
         }
-        setAiResult({ mode, ...data });
+        setAiResult({
+          action,
+          html: data.html || "",
+          title: data.title || "",
+          summary: data.summary || "",
+          imageUrl: data.imageUrl || "",
+          imageError: data.imageError || "",
+          selectedText: data.selectedText || selectedText,
+        });
       } catch {
         setAiError("网络错误，请稍后重试");
       } finally {
         setAiLoading(null);
       }
     },
-    [content, title]
+    [content, title, aiInstruction, selectedSkill, generateImages]
   );
 
   const applyAiResult = useCallback(() => {
     if (!aiResult) return;
-    if (aiResult.mode === "rewrite" && aiResult.rewrittenHtml) {
-      setContent(aiResult.rewrittenHtml);
-    } else if (aiResult.mode === "typo" && aiResult.issues?.length) {
-      let next = content;
-      for (const issue of aiResult.issues) {
-        if (!issue.original || issue.original === issue.corrected) continue;
-        next = next.split(issue.original).join(issue.corrected);
+    if (aiResult.title) setTitle(aiResult.title);
+    if (aiResult.html) {
+      if (aiResult.selectedText) {
+        setContent((prev) => prev.replace(aiResult.selectedText!, aiResult.html!));
+      } else {
+        setContent(aiResult.html);
       }
-      setContent(next);
     }
+    if (aiResult.summary) setAiSummary(aiResult.summary);
+    if (aiResult.imageUrl && !cover) setCover(aiResult.imageUrl);
     setAiResult(null);
-  }, [aiResult, content]);
+  }, [aiResult, cover]);
+
+  const handleSummary = useCallback(async () => {
+    if (!htmlToPlainText(content)) {
+      alert("正文为空，无法生成概括");
+      return;
+    }
+    setAiSummaryLoading(true);
+    setAiError("");
+    try {
+      const res = await apiFetch("/ai/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, html: content }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(data.message || "生成概括失败");
+        return;
+      }
+      setAiSummary(data.summary || "");
+    } catch {
+      setAiError("网络错误，请稍后重试");
+    } finally {
+      setAiSummaryLoading(false);
+    }
+  }, [title, content]);
+
+  const handleAiCover = useCallback(async () => {
+    setAiCoverLoading(true);
+    setAiError("");
+    try {
+      const res = await apiFetch("/ai/cover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          summary: aiSummary || htmlToPlainText(content).slice(0, 300),
+          idea: aiInstruction,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(data.message || "生成封面失败");
+        return;
+      }
+      if (data.url) setCover(data.url);
+    } catch {
+      setAiError("网络错误，请稍后重试");
+    } finally {
+      setAiCoverLoading(false);
+    }
+  }, [title, aiSummary, content, aiInstruction]);
+
+  const handleAiImage = useCallback(async () => {
+    const prompt = window.prompt("描述这张配图（留空则根据标题自动生成）", "")?.trim();
+    if (prompt === undefined) return;
+    setAiImageLoading(true);
+    setAiError("");
+    try {
+      const res = await apiFetch("/ai/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt || `文章《${title}》的配图，干净有氛围感，不要文字` }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(data.message || "生成配图失败");
+        return;
+      }
+      if (data.url) setContent((prev) => `${prev}\n<p><img src="${data.url}" alt="AI 配图" /></p>`);
+    } catch {
+      setAiError("网络错误，请稍后重试");
+    } finally {
+      setAiImageLoading(false);
+    }
+  }, [title]);
+
+  const handleCreateSkill = useCallback(async () => {
+    const name = window.prompt("技能名称，例如：我的随笔风格")?.trim();
+    if (!name) return;
+    const prompt = window.prompt("技能提示词：告诉 AI 应该怎么模仿这个风格/工作流")?.trim();
+    if (!prompt) return;
+    setAiError("");
+    try {
+      const res = await apiFetch("/ai/skills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, prompt }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(data.message || "安装技能失败");
+        return;
+      }
+      if (Array.isArray(data.skills)) setAiSkills(data.skills);
+      if (data.skill?.id) setSelectedSkill(data.skill.id);
+    } catch {
+      setAiError("网络错误，请稍后重试");
+    }
+  }, []);
+  const handleGenerateSkill = useCallback(async () => {
+    if (!htmlToPlainText(content)) {
+      alert("正文为空，无法生成技能");
+      return;
+    }
+    setAiError("");
+    try {
+      const res = await apiFetch("/ai/skills/from-article", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, html: content }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAiError(data.message || "生成技能失败");
+        return;
+      }
+      if (Array.isArray(data.skills)) setAiSkills(data.skills);
+      if (data.skill?.id) setSelectedSkill(data.skill.id);
+    } catch {
+      setAiError("网络错误，请稍后重试");
+    }
+  }, [title, content]);
+
 
   const handleSave = useCallback(async (status: "published" | "draft" = "published") => {
     if (status === "published") {
@@ -249,6 +430,7 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         title: title.trim(),
         content,
         excerpt: title.trim(),
+        aiSummary,
         cover,
         category: "",
         articleType,
@@ -295,7 +477,7 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
     } finally {
       setSaving(null);
     }
-  }, [title, content, cover, articleType, repostUrl, region, likesDisabled, commentsDisabled, pinned, isEdit, articleId, router]);
+  }, [title, content, aiSummary, cover, articleType, repostUrl, region, likesDisabled, commentsDisabled, pinned, isEdit, articleId, router]);
 
   // 判断是否有未保存改动
   // - 新建模式：标题或正文任一非空即视为有内容
@@ -429,33 +611,157 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
       </div>
 
       {/* AI 写作助手 */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-adm-border bg-adm-card px-3 py-2 lg:mb-2">
-        <span className="flex items-center gap-1.5 text-xs font-medium text-adm-text-secondary">
-          <Sparkles className="h-3.5 w-3.5" />
-          AI 助手
-        </span>
-        <button
-          type="button"
-          onClick={() => handleAi("typo")}
-          disabled={aiLoading !== null}
-          className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {aiLoading === "typo" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SpellCheck className="h-3.5 w-3.5" />}
-          错别字识别
-        </button>
-        <button
-          type="button"
-          onClick={() => handleAi("rewrite")}
-          disabled={aiLoading !== null}
-          className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {aiLoading === "rewrite" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-          AI 改文
-        </button>
-        {aiError && <span className="text-xs text-red-500">{aiError}</span>}
-        {aiLoading && <span className="text-xs text-adm-text-tertiary">DeepSeek 处理中，请稍候…</span>}
-      </div>
+      <div className="mb-3 rounded-xl border border-adm-border bg-adm-card lg:mb-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setAiPanelOpen((v) => !v)}
+            className="flex items-center gap-1.5 rounded-lg bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text transition-colors hover:bg-adm-card-hover"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            AI 助手
+          </button>
+          {[
+            ["typo", "校对"],
+            ["polish", "润色"],
+            ["expand", "扩写"],
+            ["format", "排版"],
+          ].map(([action, label]) => (
+            <button
+              key={action}
+              type="button"
+              onClick={() => handleAi(action as AiAction)}
+              disabled={aiLoading !== null}
+              className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {aiLoading === action ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={handleSummary}
+            disabled={aiSummaryLoading || aiLoading !== null}
+            className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+          >
+            {aiSummaryLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            AI 概括
+          </button>
+          <button
+            type="button"
+            onClick={handleAiCover}
+            disabled={aiCoverLoading}
+            className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+          >
+            {aiCoverLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}
+            AI 封面
+          </button>
+          <button
+            type="button"
+            onClick={handleAiImage}
+            disabled={aiImageLoading}
+            className="flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+          >
+            {aiImageLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}
+            AI 配图
+          </button>
+          {aiError && <span className="text-xs text-red-500">{aiError}</span>}
+          {aiLoading && <span className="text-xs text-adm-text-tertiary">AI 处理中…</span>}
+        </div>
 
+        {aiPanelOpen && (
+          <div className="space-y-3 border-t border-adm-border px-3 py-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                ["shorten", "缩写"],
+                ["continue", "续写"],
+                ["custom", "自定义执行"],
+              ].map(([action, label]) => (
+                <button
+                  key={action}
+                  type="button"
+                  onClick={() => handleAi(action as AiAction)}
+                  disabled={aiLoading !== null}
+                  className="rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              value={aiInstruction}
+              onChange={(e) => setAiInstruction(e.target.value)}
+              rows={3}
+              placeholder="告诉 AI 你的想法：比如写一篇关于秋天和旧电脑的文章；或者对上面操作补充要求……"
+              className="w-full resize-y rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-xs leading-5 text-adm-text placeholder:text-adm-text-tertiary focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+            />
+            <p className="text-[11px] text-adm-text-tertiary">提示：在正文中选中一段文字后再点扩写/润色/缩写，AI 只处理选中的片段。</p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-adm-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={generateImages}
+                  onChange={(e) => setGenerateImages(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-adm-border text-adm-primary"
+                />
+                生成文章时顺便生成一张配图
+              </label>
+              <button
+                type="button"
+                onClick={() => handleAi("generate")}
+                disabled={aiLoading !== null}
+                className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900"
+              >
+                {aiLoading === "generate" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                根据想法生成文章
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-adm-border pt-2">
+              <select
+                value={selectedSkill}
+                onChange={(e) => setSelectedSkill(e.target.value)}
+                className="min-w-[160px] flex-1 rounded-lg border border-adm-border bg-adm-bg px-2.5 py-1.5 text-xs text-adm-text focus:outline-none"
+              >
+                <option value="">不使用自定义技能</option>
+                {aiSkills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>
+                    {skill.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleCreateSkill}
+                className="rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs text-adm-text-secondary transition-colors hover:bg-adm-card-hover"
+              >
+                安装技能
+              </button>
+              <button
+                type="button"
+                onClick={handleGenerateSkill}
+                className="rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs text-adm-text-secondary transition-colors hover:bg-adm-card-hover"
+              >
+                从当前文章生成技能
+              </button>
+              <button
+                type="button"
+                onClick={loadSkills}
+                className="rounded-lg border border-adm-border bg-adm-input px-2.5 py-1.5 text-xs text-adm-text-secondary transition-colors hover:bg-adm-card-hover"
+              >
+                刷新技能
+              </button>
+            </div>
+            {aiSummary && (
+              <p className="rounded-lg bg-adm-input px-3 py-2 text-xs leading-5 text-adm-text-secondary">
+                AI 概括：{aiSummary}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
       {/* 左右分栏：编辑器（左/中） + 封面（右） — 桌面端各自独立滚动 */}
       <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:gap-4 lg:overflow-hidden lg:py-4">
         {/* 编辑区域 — 桌面端独立滚动 */}
@@ -521,6 +827,15 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
                   媒体库
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAiCover}
+                  disabled={aiCoverLoading}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-adm-border bg-adm-card px-3 py-2 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+                >
+                  {aiCoverLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  AI 生成
                 </button>
               </div>
               <input
@@ -623,7 +938,7 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-adm-text-secondary" />
                 <h3 className="text-sm font-semibold text-adm-text">
-                  {aiResult.mode === "typo" ? "错别字识别结果" : "AI 改文预览"}
+                  {aiResult.action === "generate" ? "AI 文章预览" : "AI 改文预览"}
                 </h3>
               </div>
               <button
@@ -637,41 +952,25 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              {aiResult.mode === "typo" ? (
-                aiResult.issues && aiResult.issues.length > 0 ? (
-                  <div className="space-y-2">
-                    <p className="mb-3 text-xs text-adm-text-tertiary">
-                      共发现 {aiResult.issues.length} 处，可一键应用到正文。
-                    </p>
-                    {aiResult.issues.map((issue, idx) => (
-                      <div key={idx} className="rounded-lg border border-adm-border bg-adm-input px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-red-500 line-through">
-                            {issue.original}
-                          </span>
-                          <span className="text-adm-text-tertiary">→</span>
-                          <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-green-600 dark:text-green-400">
-                            {issue.corrected}
-                          </span>
-                        </div>
-                        {issue.reason && <p className="mt-1 text-xs text-adm-text-tertiary">{issue.reason}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="py-8 text-center text-sm text-adm-text-secondary">
-                    没有发现明显的错别字或语病。
-                  </p>
-                )
-              ) : (
-                <div>
-                  <p className="mb-3 text-xs text-adm-text-tertiary">
-                    预览（应用后会替换正文，HTML 格式和嵌入块会保留）：
-                  </p>
-                  <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-adm-border bg-adm-input p-3 text-sm leading-7 text-adm-text">
-                    {htmlToPlainText(aiResult.rewrittenHtml || "")}
-                  </div>
-                </div>
+              <p className="mb-3 text-xs text-adm-text-tertiary">
+                {aiResult.action === "generate"
+                  ? "确认后会把标题和正文写入编辑器，可继续手动修改。"
+                  : "确认后会替换正文，HTML 格式和嵌入块会保留。"}
+              </p>
+              {aiResult.title && (
+                <p className="mb-2 text-sm font-semibold text-adm-text">{aiResult.title}</p>
+              )}
+              <div
+                className="max-h-[50vh] overflow-y-auto rounded-lg border border-adm-border bg-adm-input p-3 text-sm leading-7 text-adm-text [&_img]:my-2 [&_img]:max-w-full [&_img]:rounded-lg"
+                dangerouslySetInnerHTML={{ __html: aiResult.html || "" }}
+              />
+              {aiResult.summary && (
+                <p className="mt-3 rounded-lg bg-adm-input p-3 text-xs leading-5 text-adm-text-secondary">
+                  AI 概括：{aiResult.summary}
+                </p>
+              )}
+              {aiResult.imageError && (
+                <p className="mt-2 text-xs text-amber-500">配图生成失败：{aiResult.imageError}</p>
               )}
             </div>
 
@@ -686,16 +985,15 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
               <button
                 type="button"
                 onClick={applyAiResult}
-                disabled={aiResult.mode === "typo" && !(aiResult.issues && aiResult.issues.length > 0)}
+                disabled={!aiResult.html}
                 className="rounded-lg bg-adm-primary px-4 py-2 text-sm font-medium text-adm-primary-text transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                应用到正文
+                应用到编辑器
               </button>
             </div>
           </div>
         </div>
-      )}
-    </div>
+      )}    </div>
   );
 }
 

@@ -290,10 +290,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
 
           {/* CustomVideoPlayer：load 阶段开始渲染，play 阶段淡入可见 */}
           {(phase === "load" || phase === "play") && (
-            <div
-              className="relative w-full transition-opacity duration-300"
-              style={{ opacity: phase === "play" ? 1 : 0 }}
-            >
+            <div className="relative w-full transition-opacity duration-300">
               <CustomVideoPlayer
                 src={videoSrc}
                 poster={cover}
@@ -310,10 +307,10 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="flex flex-col items-center gap-3">
                 <div className="relative flex h-12 w-12 items-center justify-center">
-                  <div className="absolute h-full w-full rounded-full bg-white/10 animate-ping" />
-                  <div className="relative h-10 w-10 rounded-full border-[3px] border-white/20 border-t-white animate-spin" />
+                  <div className="absolute h-11 w-11 rounded-full bg-white/10 animate-breathe" />
+                  <div className="relative h-3 w-3 rounded-full bg-white/90 animate-breathe" />
                 </div>
-                <span className="text-xs text-white/70">
+                <span className="text-xs text-white/70 animate-breathe">
                   {phase === "fetch" ? "正在解析视频..." : "正在加载视频..."}
                 </span>
               </div>

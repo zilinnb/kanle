@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { PenLine, Trash2, Loader2, FileText, ExternalLink, Pin, PinOff } from "lucide-react";
+import { PenLine, Trash2, Loader2, FileText, ExternalLink, Pin, PinOff, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api-fetch";
 import { toAbsoluteUrl } from "@/lib/upload";
 import { formatArticleTime } from "@/lib/mock-data";
@@ -14,6 +14,7 @@ interface ArticleListItem {
   type: string;
   title: string;
   excerpt: string;
+  aiSummary: string;
   cover: string;
   category: string;
   content: string;
@@ -37,6 +38,9 @@ export default function AdminArticlesPage() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pinning, setPinning] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [summarizing, setSummarizing] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const defaultCover = useSiteSettings((s) => s.defaultCover);
@@ -100,6 +104,51 @@ export default function AdminArticlesPage() {
     []
   );
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBatchSummary = async () => {
+    if (!selectedIds.length || summarizing) return;
+    setSummarizing(true);
+    let done = 0;
+    try {
+      for (const id of selectedIds) {
+        const article = articles.find((item) => item.id === id);
+        if (!article) continue;
+        try {
+          const fullRes = await apiFetch(`/posts/${id}`);
+          if (!fullRes.ok) continue;
+          const full = await fullRes.json();
+          const summaryRes = await apiFetch("/ai/summary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: full.title || article.title, html: full.content || "" }),
+          });
+          if (!summaryRes.ok) continue;
+          const summaryData = await summaryRes.json().catch(() => ({}));
+          if (!summaryData.summary) continue;
+          const saveRes = await apiFetch(`/posts/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ aiSummary: summaryData.summary }),
+          });
+          if (saveRes.ok) {
+            done += 1;
+            setArticles((prev) =>
+              prev.map((item) => (item.id === id ? { ...item, aiSummary: summaryData.summary } : item))
+            );
+          }
+        } catch {
+          // 单篇失败不阻塞其余文章
+        }
+      }
+    } finally {
+      setSummarizing(false);
+      setSelectedIds([]);
+      alert(`已生成 ${done} 篇文章的 AI 概括`);
+    }
+  };
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
       {/* Header */}
@@ -110,13 +159,45 @@ export default function AdminArticlesPage() {
             管理已发布与草稿文章
           </p>
         </div>
-        <Link
-          href="/admin/articles/new"
-          className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
-        >
-          <PenLine className="h-4 w-4" />
-          写文章
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectionMode(true)}
+            className={`rounded-lg border border-adm-border bg-adm-card px-3 py-2 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover ${selectionMode ? "hidden" : ""}`}
+          >
+            批量选择
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(selectedIds.length === articles.length ? [] : articles.map((article) => article.id))}
+            className={`rounded-lg border border-adm-border bg-adm-card px-3 py-2 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover ${selectionMode ? "" : "hidden"}`}
+          >
+            {selectedIds.length === articles.length && articles.length > 0 ? "取消全选" : "全选"}
+          </button>
+          <button
+            type="button"
+            onClick={handleBatchSummary}
+            disabled={!selectedIds.length || summarizing}
+            className={`flex items-center gap-1.5 rounded-lg border border-adm-border bg-adm-card px-3 py-2 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:cursor-not-allowed disabled:opacity-50 ${selectionMode ? "" : "hidden"}`}
+          >
+            {summarizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            AI 概括选中 {selectedIds.length ? `(${selectedIds.length})` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setSelectionMode(false); setSelectedIds([]); }}
+            className={`rounded-lg border border-adm-border bg-adm-card px-3 py-2 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover ${selectionMode ? "" : "hidden"}`}
+          >
+            退出
+          </button>
+          <Link
+            href="/admin/articles/new"
+            className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+          >
+            <PenLine className="h-4 w-4" />
+            写文章
+          </Link>
+        </div>
       </div>
 
       {/* Article list */}
@@ -145,6 +226,15 @@ export default function AdminArticlesPage() {
                 key={article.id}
                 className="flex gap-4 rounded-xl border border-adm-border bg-adm-card p-4 transition-colors hover:bg-adm-card-hover"
               >
+                {selectionMode && (
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(article.id)}
+                    onChange={() => toggleSelect(article.id)}
+                    className="mt-1 h-4 w-4 shrink-0 rounded border-adm-border text-adm-primary"
+                    aria-label="选择文章"
+                  />
+                )}
                 {/* Cover */}
                 <div className="h-20 w-32 shrink-0 overflow-hidden rounded-lg bg-adm-input">
                   {article.cover || defaultCover ? (
@@ -186,6 +276,11 @@ export default function AdminArticlesPage() {
                           </span>
                         )}
                       </div>
+                      {article.aiSummary && (
+                        <span className="mb-1 inline-block rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-600 dark:bg-purple-500/15 dark:text-purple-400">
+                          AI 已概括
+                        </span>
+                      )}
                       <p className="mt-1 line-clamp-2 text-sm text-adm-text-secondary">
                         {article.excerpt || article.content || "无摘要"}
                       </p>

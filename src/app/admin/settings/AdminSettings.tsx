@@ -18,6 +18,7 @@ import {
   Trash2,
   GripVertical,
   Moon,
+  PanelLeft,
   Type,
   Library,
   Megaphone,
@@ -27,6 +28,7 @@ import {
   Loader2,
   BarChart3,
   Sparkles,
+  Palette,
 } from "lucide-react";
 import { uploadImage, cdnUrl } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
@@ -35,6 +37,8 @@ import { SOCIAL_PLATFORMS, SocialIcon } from "@/components/SocialIcons";
 import MediaPicker from "@/components/MediaPicker";
 import EmailConfigSection from "./EmailConfigSection";
 import AmapConfigSection from "./AmapConfigSection";
+import SeasonBackgroundEditor from "./SeasonBackgroundEditor";
+import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds } from "@/lib/season-backgrounds";
 
 interface SiteSettings {
   siteName: string;
@@ -56,6 +60,7 @@ interface SiteSettings {
   darkModeEndTime: string;
   fontUrl: string;
   adOnArchives: boolean;
+  minimalMode: boolean;
   rssEnabled: boolean;
   rssIncludeMoments: boolean;
   doubanId: string;
@@ -65,6 +70,17 @@ interface SiteSettings {
   laSecretKey: string;
   laMaskId: string;
   deepseekApiKey: string;
+  aiProtocol: string;
+  aiBaseUrl: string;
+  aiModel: string;
+  aiApiKey: string;
+  aiImageProtocol: string;
+  aiImageBaseUrl: string;
+  aiImageApiKey: string;
+  aiImageModel: string;
+  aiImageSize: string;
+  aiSummaryEnabled: boolean;
+  seasonBackgrounds: SeasonBackgrounds;
 }
 
 const DEFAULTS: SiteSettings = {
@@ -87,6 +103,7 @@ const DEFAULTS: SiteSettings = {
   darkModeEndTime: "06:00",
   fontUrl: "",
   adOnArchives: false,
+  minimalMode: true,
   rssEnabled: true,
   rssIncludeMoments: true,
   doubanId: "",
@@ -96,8 +113,31 @@ const DEFAULTS: SiteSettings = {
   laSecretKey: "",
   laMaskId: "",
   deepseekApiKey: "",
+  aiProtocol: "openai",
+  aiBaseUrl: "https://api.deepseek.com",
+  aiModel: "deepseek-chat",
+  aiApiKey: "",
+  aiImageProtocol: "openai",
+  aiImageBaseUrl: "",
+  aiImageApiKey: "",
+  aiImageModel: "gpt-image-1",
+  aiImageSize: "1024x1024",
+  aiSummaryEnabled: true,
+  seasonBackgrounds: emptySeasonBackgrounds(),
 };
 
+interface AiRecordItem {
+  id: string;
+  type: string;
+  action: string;
+  title: string;
+  prompt: string;
+  result: string;
+  provider: string;
+  model: string;
+  status: string;
+  createdAt: string;
+}
 interface SocialLink {
   type: string;
   url: string;
@@ -444,6 +484,7 @@ export default function AdminSettings() {
   const router = useRouter();
   const [form, setForm] = useState<SiteSettings>(DEFAULTS);
   const [loading, setLoading] = useState(true);
+  const [aiRecords, setAiRecords] = useState<AiRecordItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -460,11 +501,19 @@ export default function AdminSettings() {
       apiFetch("/settings/deepseek-config").then((res) => res.ok ? res.json() : null).catch(() => null),
     ])
       .then(([data, laConfig, deepseekConfig]) => {
-        setForm({ ...DEFAULTS, ...data, ...(laConfig || {}), ...(deepseekConfig || {}) });
+        setForm({ ...DEFAULTS, ...data, seasonBackgrounds: parseSeasonBackgrounds(data.seasonBackgrounds), ...(laConfig || {}), ...(deepseekConfig || {}) });
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [router, token]);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch("/ai/records")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAiRecords(Array.isArray(data?.records) ? data.records : []))
+      .catch(() => {});
+  }, [token]);
 
   const refreshSettings = useSiteSettings((s) => s.refreshSettings);
 
@@ -479,7 +528,7 @@ export default function AdminSettings() {
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, seasonBackgrounds: JSON.stringify(form.seasonBackgrounds) }),
     });
 
     if (res.ok) {
@@ -812,6 +861,41 @@ export default function AdminSettings() {
           </div>
         </div>
 
+        {/* Sidebar style section */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <PanelLeft className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">侧栏样式</h3>
+        </div>
+
+        <div className="mb-6 flex items-start gap-3">
+          <input
+            type="checkbox"
+            id="minimalMode"
+            checked={form.minimalMode}
+            onChange={(e) => setForm({ ...form, minimalMode: e.target.checked })}
+            className="mt-0.5 h-4 w-4 rounded border-adm-border text-adm-primary focus:ring-adm-primary"
+          />
+          <div>
+            <label htmlFor="minimalMode" className="text-sm text-adm-text">
+              简约模式（左右小球）
+            </label>
+            <p className="mt-1.5 text-xs text-adm-text-tertiary">
+              开启后使用左右圆球和展开面板；关闭后恢复传统左右侧栏。
+            </p>
+          </div>
+        </div>
+        {/* Seasonal backgrounds */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Palette className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">四季背景</h3>
+        </div>
+        <div className="mb-6">
+          <SeasonBackgroundEditor
+            value={form.seasonBackgrounds}
+            onChange={(seasonBackgrounds) => setForm({ ...form, seasonBackgrounds })}
+          />
+        </div>
+
         {/* Ad placement section */}
         <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
           <Megaphone className="h-4 w-4 text-adm-text-tertiary" />
@@ -972,37 +1056,144 @@ export default function AdminSettings() {
           />
         </div>
 
-        {/* DeepSeek AI section */}
+        {/* AI writing + image generation section */}
         <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
           <Sparkles className="h-4 w-4 text-adm-text-tertiary" />
-          <h3 className="text-sm font-semibold text-adm-text">DeepSeek AI</h3>
+          <h3 className="text-sm font-semibold text-adm-text">AI 写作与绘图</h3>
         </div>
 
-        <div className="mb-6">
-          <label className="mb-1 block text-xs font-medium text-adm-text-secondary">
-            API Key
-          </label>
-          <input
-            type="password"
-            value={form.deepseekApiKey}
-            onChange={(e) => setForm({ ...form, deepseekApiKey: e.target.value })}
-            className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
-            placeholder="sk-..."
-            autoComplete="new-password"
-          />
-          <p className="mt-1.5 text-xs leading-5 text-adm-text-tertiary">
-            用于文章编辑器的「错别字识别」和「AI 改文」，Key 只保存在后端，不会暴露给前台。
-          </p>
-          <a
-            href="https://platform.deepseek.com/api_keys"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 inline-block text-xs text-adm-text-secondary underline underline-offset-2 hover:text-adm-text"
-          >
-            获取 DeepSeek API Key
-          </a>
+        <div className="mb-6 rounded-xl border border-adm-border bg-adm-input/30 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-medium text-adm-text">文本模型</p>
+            <label className="flex items-center gap-2 text-xs text-adm-text-secondary">
+              <input
+                type="checkbox"
+                checked={form.aiSummaryEnabled}
+                onChange={(e) => setForm({ ...form, aiSummaryEnabled: e.target.checked })}
+                className="h-3.5 w-3.5 rounded border-adm-border text-adm-primary"
+              />
+              自动生成文章 AI 概括
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">接口协议</label>
+              <select
+                value={form.aiProtocol}
+                onChange={(e) => setForm({ ...form, aiProtocol: e.target.value })}
+                className="w-full rounded-lg border border-adm-border bg-adm-bg px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              >
+                <option value="openai">OpenAI 兼容 / 中转平台</option>
+                <option value="claude">Claude 兼容</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">模型</label>
+              <input
+                type="text"
+                value={form.aiModel}
+                onChange={(e) => setForm({ ...form, aiModel: e.target.value })}
+                placeholder="deepseek-chat / gpt-4o-mini / claude-sonnet-4-5"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">接口地址 Base URL</label>
+              <input
+                type="text"
+                value={form.aiBaseUrl}
+                onChange={(e) => setForm({ ...form, aiBaseUrl: e.target.value })}
+                placeholder="https://api.deepseek.com 或 https://你的中转站/v1"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+              <p className="mt-1.5 text-xs text-adm-text-tertiary">OpenAI 协议会请求 /chat/completions；Claude 协议会请求 /v1/messages。中转站一般填到 /v1 即可。</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">AI API Key</label>
+              <input
+                type="password"
+                value={form.aiApiKey}
+                onChange={(e) => setForm({ ...form, aiApiKey: e.target.value })}
+                placeholder="留空则使用旧版 DeepSeek Key"
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">旧版 DeepSeek Key（兼容）</label>
+              <input
+                type="password"
+                value={form.deepseekApiKey}
+                onChange={(e) => setForm({ ...form, deepseekApiKey: e.target.value })}
+                placeholder="sk-..."
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+          </div>
         </div>
 
+        <div className="mb-6 rounded-xl border border-adm-border bg-adm-input/30 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-adm-text-tertiary" />
+            <p className="text-xs font-medium text-adm-text">图片生成</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">绘图协议</label>
+              <select
+                value={form.aiImageProtocol}
+                onChange={(e) => setForm({ ...form, aiImageProtocol: e.target.value })}
+                className="w-full rounded-lg border border-adm-border bg-adm-bg px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              >
+                <option value="openai">OpenAI Images 兼容</option>
+                <option value="custom">自定义 / MJ 中转</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">图片模型</label>
+              <input
+                type="text"
+                value={form.aiImageModel}
+                onChange={(e) => setForm({ ...form, aiImageModel: e.target.value })}
+                placeholder="gpt-image-1 / dall-e-3 / flux"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">绘图接口地址</label>
+              <input
+                type="text"
+                value={form.aiImageBaseUrl}
+                onChange={(e) => setForm({ ...form, aiImageBaseUrl: e.target.value })}
+                placeholder="https://api.openai.com/v1 或你的绘图中转地址"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+              <p className="mt-1.5 text-xs text-adm-text-tertiary">OpenAI 协议会自动拼接 /images/generations；自定义协议会直接 POST 到该地址，支持返回 url 或 b64_json。</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">绘图 API Key</label>
+              <input
+                type="password"
+                value={form.aiImageApiKey}
+                onChange={(e) => setForm({ ...form, aiImageApiKey: e.target.value })}
+                placeholder="留空则复用文本 AI Key"
+                autoComplete="new-password"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-adm-text-secondary">默认尺寸</label>
+              <input
+                type="text"
+                value={form.aiImageSize}
+                onChange={(e) => setForm({ ...form, aiImageSize: e.target.value })}
+                placeholder="1024x1024 / 1536x1024"
+                className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:border-adm-primary focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
         {/* Close right column + grid wrapper */}
         </div>
         </div>
@@ -1025,6 +1216,34 @@ export default function AdminSettings() {
           )}
         </button>
       </form>
+      <div className="mt-6 rounded-2xl border border-adm-border bg-adm-card p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">AI 操作记录</h3>
+          <span className="text-xs text-adm-text-tertiary">最近记录</span>
+        </div>
+        {aiRecords.length === 0 ? (
+          <p className="py-4 text-center text-xs text-adm-text-tertiary">还没有 AI 操作记录</p>
+        ) : (
+          <div className="space-y-2">
+            {aiRecords.slice(0, 10).map((record) => (
+              <div key={record.id} className="flex items-start gap-3 rounded-lg border border-adm-border bg-adm-input/40 px-3 py-2">
+                <span className="mt-0.5 rounded bg-adm-input px-1.5 py-0.5 text-[10px] font-medium text-adm-text-secondary">
+                  {record.type} / {record.action}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-adm-text">{record.title || "未命名"}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-adm-text-tertiary">{record.result}</p>
+                </div>
+                <span className="shrink-0 text-[10px] text-adm-text-tertiary">
+                  {new Date(record.createdAt).toLocaleString("zh-CN")}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
 
       {/* Email + Amap config 并排 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

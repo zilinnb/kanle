@@ -3,7 +3,9 @@ import { Metadata } from "next";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import Sidebar from "@/components/Sidebar";
+import LegacySidebar from "@/components/LegacySidebar";
 import ArticleTOC from "@/components/ArticleTOC";
+import ArticleAISummary from "@/components/ArticleAISummary";
 import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
 import DesktopFooter from "@/components/DesktopFooter";
@@ -12,6 +14,7 @@ import ArticleReader from "@/components/article/ArticleReader";
 import ProfileFadeIn from "@/components/profile/ProfileFadeIn";
 import { owner as fallbackOwner, User, Post } from "@/lib/mock-data";
 import { getApiUrl } from "@/lib/api-fetch";
+import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 
@@ -56,7 +59,7 @@ export default async function ArticleDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [post, owner] = await Promise.all([getPost(id), getOwner()]);
+  const [post, owner, minimalMode] = await Promise.all([getPost(id), getOwner(), getMinimalMode()]);
   if (!post) notFound();
 
   return (
@@ -66,11 +69,12 @@ export default async function ArticleDetailPage({
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:top-6 md:left-[calc(50%-300px)] md:z-10 md:h-[calc(100vh-24px)] md:w-[600px] md:overflow-y-auto md:overflow-x-hidden md:rounded-2xl md:bg-wechat-white md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="center-scroll-mask md:fixed md:inset-x-0 md:top-6 md:z-10 md:h-[calc(100vh-84px)] md:overflow-y-auto md:overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
+          <div className="md:mx-auto md:w-[600px] md:rounded-2xl md:bg-wechat-white">
           <ProfileTopBar surfaceColor="white" initialBgAlpha={1} />
 
-          <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-8 pt-12 md:min-h-[calc(100vh-4rem)] md:pb-12">
+          <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-24 pt-12 md:min-h-[calc(100vh-84px)] md:pb-12">
             <ProfileFadeIn>
               <div className="flex-1">
                 <ArticleReader post={post} />
@@ -78,13 +82,15 @@ export default async function ArticleDetailPage({
               <Footer />
             </ProfileFadeIn>
           </main>
+          </div>
         </div>
 
         {/* 桌面端右侧边栏 — 与首页/archives 一致，固定显示 */}
-        <Sidebar owner={owner} />
+        {minimalMode ? <Sidebar owner={owner} /> : <LegacySidebar owner={owner} />}
 
         {/* 桌面端左侧章节目录 */}
-        <ArticleTOC />
+        <ArticleTOC minimal={minimalMode} summary={post.aiSummary || ""} />
+        <ArticleAISummary summary={post.aiSummary || ""} />
       </div>
 
       <FloatingActions liftAboveBottomBar />

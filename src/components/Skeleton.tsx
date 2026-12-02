@@ -1,4 +1,4 @@
-const BLOCK = "animate-pulse rounded bg-black/[0.06] dark:bg-white/[0.08]";
+const BLOCK = "animate-breathe rounded bg-black/[0.06] dark:bg-white/[0.08]";
 
 export function PostCardSkeleton({ className = "" }: { className?: string }) {
   return (

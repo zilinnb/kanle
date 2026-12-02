@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
+import { flushSync, createPortal } from "react-dom";
 import Link from "next/link";
 import { Heart, Share2, MessageCircle, ExternalLink } from "lucide-react";
 import { Post, formatArticleTime } from "@/lib/mock-data";
@@ -50,6 +50,7 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
   const [canEdit, setCanEdit] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [pinned, setPinned] = useState(!!post.pinned);
+  const [barMounted, setBarMounted] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const openEdit = useEditPost((s) => s.open);
 
@@ -93,6 +94,10 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
       })
       .catch(() => {});
   }, [post.id]);
+
+  useEffect(() => {
+    setBarMounted(true);
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -257,8 +262,9 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
         focusSignal={focusSignal}
       />
 
-      {/* 底部固定栏 — 类似微信公众号，贴底 fixed（桌面端贴 scroll-root 卡片底部） */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-wechat-white pb-[env(safe-area-inset-bottom)] md:left-[calc(50%-300px)] md:right-auto md:w-[600px] md:rounded-b-2xl md:pb-0">
+      {/* 底部固定栏 — portal 到 body，避免被 scroll-root 的 mask/overflow 裁切 */}
+      {barMounted && createPortal(
+        <div className="fixed bottom-0 left-0 right-0 z-30 bg-wechat-white pb-[env(safe-area-inset-bottom)] md:left-[calc(50%-300px)] md:right-auto md:w-[600px] md:rounded-b-2xl md:pb-0">
         <div className="flex items-center justify-between px-4 py-2 md:py-3">
           {/* 左：头像 + 昵称（移动端也显示） */}
           <div className="flex min-w-0 items-center gap-2">
@@ -306,7 +312,9 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
             )}
           </div>
         </div>
-      </div>
+        </div>,
+        document.body
+      )}
     </article>
   );
 }

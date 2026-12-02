@@ -1,7 +1,7 @@
 import DesktopDecorations from "@/components/DesktopDecorations";
 import { PostCardSkeleton } from "@/components/Skeleton";
 
-const BLOCK = "animate-pulse rounded bg-black/[0.06] dark:bg-white/[0.08]";
+const BLOCK = "animate-breathe rounded bg-black/[0.06] dark:bg-white/[0.08]";
 
 export default function Loading() {
   return (
@@ -62,59 +62,19 @@ export default function Loading() {
           </main>
         </div>
 
-        {/* 桌面右侧 Sidebar 骨架（友链 + 登录） */}
-        <aside className="hidden lg:block lg:fixed lg:top-6 lg:left-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
-          <div className="space-y-4">
-            {/* 登录卡片骨架 */}
-            <div className="sidebar-card p-4">
-              <div className="flex flex-wrap justify-center gap-2.5">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className={`h-9 w-9 rounded-xl ${BLOCK}`} />
-                ))}
-              </div>
-              <div className="mt-3 border-t border-black/5 pt-3 dark:border-white/5">
-                <div className={`h-8 w-full rounded-lg ${BLOCK}`} />
-              </div>
-            </div>
-            {/* 友链卡片骨架 */}
-            <div className="sidebar-card p-4">
-              <div className={`mb-3 h-4 w-20 rounded ${BLOCK}`} />
-              <div className="space-y-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-2.5 px-2 py-1.5">
-                    <div className={`h-7 w-7 shrink-0 rounded-[5px] ${BLOCK}`} />
-                    <div className="flex-1 space-y-1.5">
-                      <div className={`h-3 w-1/2 rounded ${BLOCK}`} />
-                      <div className={`h-2.5 w-3/4 rounded ${BLOCK}`} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </aside>
+        {/* 桌面右侧 dock 骨架 */}
+        <div className="hidden xl:fixed xl:left-[calc(50%+314px)] xl:top-[40%] xl:z-30 xl:flex xl:-translate-y-1/2 xl:flex-col xl:gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className={`h-[42px] w-[42px] rounded-full ${BLOCK}`} />
+          ))}
+        </div>
 
-        {/* 桌面左侧 ArticleListSidebar 骨架 */}
-        <aside className="hidden lg:block lg:fixed lg:top-6 lg:right-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
-          <div className="sidebar-card p-4">
-            <div className="mb-3 flex items-center gap-1.5">
-              <div className={`h-4 w-4 rounded ${BLOCK}`} />
-              <div className={`h-3 w-16 rounded ${BLOCK}`} />
-            </div>
-            <div className="space-y-1">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex gap-2 rounded-lg p-1.5">
-                  <div className={`h-12 w-16 shrink-0 rounded-md ${BLOCK}`} />
-                  <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
-                    <div className={`h-3 w-full rounded ${BLOCK}`} />
-                    <div className={`h-3 w-2/3 rounded ${BLOCK}`} />
-                    <div className={`h-2.5 w-12 rounded ${BLOCK}`} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </aside>
+        {/* 桌面左侧 dock 骨架 */}
+        <div className="hidden xl:fixed xl:right-[calc(50%+314px)] xl:top-[40%] xl:z-30 xl:flex xl:-translate-y-1/2 xl:flex-col xl:gap-3">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className={`h-[42px] w-[42px] rounded-full ${BLOCK}`} />
+          ))}
+        </div>
       </div>
     </div>
   );

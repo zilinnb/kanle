@@ -242,22 +242,22 @@ export default function ArticleEmbedContent({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const imgs = container.querySelectorAll<HTMLImageElement>(
-      ".article-html-segment img:not(.inline-emoji):not([src*='/emoji/'])"
-    );
+
     const cleanups: (() => void)[] = [];
-    imgs.forEach((img) => {
-      img.style.opacity = "0";
-      img.style.transition = "opacity 700ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+    const prepareImage = (img: HTMLImageElement) => {
+      if (img.classList.contains("article-image-ready")) return;
 
       let raf = 0;
       const show = () => {
         raf = requestAnimationFrame(() => {
-          img.style.opacity = "1";
+          img.classList.add("article-image-ready");
         });
       };
 
-      if (img.complete && img.naturalWidth > 0) {
+      if (img.complete) {
+        // 缓存命中时也先隐藏一帧再渐显；complete 但 naturalWidth=0
+        // 代表加载失败，也直接显示，避免图片永久不可见。
         show();
         return;
       }
@@ -269,8 +269,27 @@ export default function ArticleEmbedContent({
         img.removeEventListener("load", show);
         img.removeEventListener("error", show);
       });
-    });
-    return () => cleanups.forEach((fn) => fn());
+    };
+
+    const prepareAll = () => {
+      container
+        .querySelectorAll<HTMLImageElement>(
+          ".article-html-segment img:not(.inline-emoji):not([src*='/emoji/'])"
+        )
+        .forEach(prepareImage);
+    };
+
+    prepareAll();
+
+    // ArticleReader 会在阅读量/评论更新时重新渲染正文，
+    // 重新挂载的 img 不会触发上面的初始逻辑，需要持续监听。
+    const observer = new MutationObserver(prepareAll);
+    observer.observe(container, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      cleanups.forEach((fn) => fn());
+    };
   }, [segments]);
 
   /**

@@ -3,6 +3,7 @@ import CoverHeader from "@/components/CoverHeader";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
 import Sidebar from "@/components/Sidebar";
+import LegacySidebar from "@/components/LegacySidebar";
 import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
 import DesktopFooter from "@/components/DesktopFooter";
@@ -12,6 +13,7 @@ import ProfileFadeIn from "@/components/profile/ProfileFadeIn";
 import ProfileScrollRestoration from "@/components/profile/ProfileScrollRestoration";
 import { owner as fallbackOwner, User } from "@/lib/mock-data";
 import { getApiUrl } from "@/lib/api-fetch";
+import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
@@ -93,9 +95,10 @@ function getCoverList(settings: any, fallback: string): string[] {
 
 export default async function ProfilePage() {
   const owner = await getOwner();
-  const [postsData, settings] = await Promise.all([
+  const [postsData, settings, minimalMode] = await Promise.all([
     getOwnerPosts(owner.id),
     getSettings(),
+    getMinimalMode(),
   ]);
   const coverUrls = getCoverList(settings, owner.cover);
 
@@ -106,25 +109,27 @@ export default async function ProfilePage() {
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:top-6 md:left-[calc(50%-300px)] md:z-10 md:h-[calc(100vh-48px)] md:w-[600px] md:overflow-y-auto md:rounded-2xl md:bg-wechat-white md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="center-scroll-mask md:fixed md:inset-x-0 md:top-6 md:z-10 md:h-[calc(100vh-48px)] md:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <ProfileTopBar coverHeight={300} />
-          <main className="relative w-full bg-wechat-white pb-8 md:pb-12">
-            <ProfileFadeIn>
-              <CoverHeader user={owner} coverUrls={coverUrls} />
+          <div className="md:mx-auto md:w-[600px] md:rounded-2xl md:bg-wechat-white">
+            <ProfileTopBar coverHeight={300} />
+            <main className="relative w-full bg-wechat-white pb-8 md:pb-12">
+              <ProfileFadeIn>
+                <CoverHeader user={owner} coverUrls={coverUrls} />
 
-              <ProfileTimeline
-                initialPosts={postsData.data}
-                initialHasMore={postsData.hasMore}
-                initialPage={1}
-                ownerId={owner.id}
-              />
-              <Footer />
-            </ProfileFadeIn>
-          </main>
+                <ProfileTimeline
+                  initialPosts={postsData.data}
+                  initialHasMore={postsData.hasMore}
+                  initialPage={1}
+                  ownerId={owner.id}
+                />
+                <Footer />
+              </ProfileFadeIn>
+            </main>
+          </div>
         </div>
 
-        <Sidebar owner={owner} />
+        {minimalMode ? <Sidebar owner={owner} /> : <LegacySidebar owner={owner} />}
       </div>
 
       <FloatingActions />

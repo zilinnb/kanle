@@ -10,7 +10,7 @@ const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\
 export function toAbsoluteUrl(url: string) {
   if (!url || typeof url !== "string") return "";
   if (url.startsWith("http")) return url;
-  if (BACKEND_ORIGIN && url.startsWith("/uploads/")) {
+  if (BACKEND_ORIGIN && (url.startsWith("/uploads/") || url.startsWith("/api/"))) {
     return `${BACKEND_ORIGIN}${url}`;
   }
   // Keep relative paths as-is — Next.js rewrites proxy /uploads and /api to backend.

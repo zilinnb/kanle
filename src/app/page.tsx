@@ -3,8 +3,11 @@ import DesktopDecorations from "@/components/DesktopDecorations";
 import PostList from "@/components/PostList";
 import TopBar from "@/components/TopBar";
 import Sidebar from "@/components/Sidebar";
+import LegacySidebar from "@/components/LegacySidebar";
 import ArticleListSidebar from "@/components/ArticleListSidebar";
+import LegacyArticleListSidebar from "@/components/LegacyArticleListSidebar";
 import FloatingActions from "@/components/FloatingActions";
+import DesktopWheelBridge from "@/components/DesktopWheelBridge";
 import Footer from "@/components/Footer";
 import DesktopFooter from "@/components/DesktopFooter";
 import AdminNotifications from "@/components/AdminNotifications";
@@ -79,17 +82,19 @@ function getCoverList(settings: any, fallback: string): string[] {
 export default async function Home() {
   const [owner, postsData, settings] = await Promise.all([getOwner(), getPosts(), getSettings()]);
   const coverUrls = getCoverList(settings, owner.cover);
+  const minimalMode = settings?.minimalMode !== false;
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-wechat-white md:bg-wechat-bg">
       <DesktopDecorations />
+      <DesktopWheelBridge />
 
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:top-6 md:left-[calc(50%-300px)] md:z-10 md:h-[calc(100vh-48px)] md:w-[600px] md:overflow-y-auto md:rounded-2xl md:bg-wechat-white md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:md:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="center-scroll-mask md:fixed md:inset-x-0 md:top-6 md:z-10 md:h-[calc(100vh-48px)] md:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <main className="relative w-full bg-wechat-white pb-8 md:pb-12">
+          <main className="relative w-full bg-wechat-white pb-8 md:mx-auto md:w-[600px] md:rounded-2xl md:pb-12">
             <TopBar coverHeight={300} />
             <CoverHeader user={owner} avatarHref="/archives" coverUrls={coverUrls} />
 
@@ -106,12 +111,17 @@ export default async function Home() {
           </main>
         </div>
 
-        {/* Desktop right sidebar — fixed to the right of main so it stays
-            in view as the body scrolls natively. */}
-        <Sidebar owner={owner} />
-
-        {/* Desktop left sidebar — article list with covers */}
-        <ArticleListSidebar />
+        {minimalMode ? (
+          <>
+            <Sidebar owner={owner} />
+            <ArticleListSidebar />
+          </>
+        ) : (
+          <>
+            <LegacySidebar owner={owner} />
+            <LegacyArticleListSidebar />
+          </>
+        )}
       </div>
 
       {/* Floating actions: theme toggle + back to top (bottom-right) */}
