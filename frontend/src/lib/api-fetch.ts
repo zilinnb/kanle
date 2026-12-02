@@ -9,8 +9,19 @@ export function getApiUrl() {
   if (typeof window === "undefined" && PUBLIC_API_URL.startsWith("/")) {
     return `${process.env.BACKEND_URL || "http://localhost:4000"}${PUBLIC_API_URL}`;
   }
+  // EdgeOne 生产构建若遗留相对 /api，浏览器自动走独立后端域名，
+  // 避免 https://kanle.net/api/* 被错误代理成 504。
+  if (
+    typeof window !== "undefined" &&
+    PUBLIC_API_URL.startsWith("/") &&
+    (window.location.hostname === "kanle.net" ||
+      window.location.hostname.endsWith(".kanle.net"))
+  ) {
+    return "https://admin.kanle.net/api";
+  }
   return PUBLIC_API_URL;
 }
+
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;

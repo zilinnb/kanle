@@ -115,7 +115,14 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
     if (get().loaded) return;
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
-      const res = await fetch(`${API_URL}/settings`, { cache: "no-store" });
+      const effectiveApiUrl =
+        typeof window !== "undefined" &&
+        API_URL.startsWith("/") &&
+        (window.location.hostname === "kanle.net" ||
+          window.location.hostname.endsWith(".kanle.net"))
+          ? "https://admin.kanle.net/api"
+          : API_URL;
+      const res = await fetch(`${effectiveApiUrl}/settings`, { cache: "no-store" });
       const data = await res.json();
       let bgImages: string[] = [];
       if (Array.isArray(data.backgroundImages)) {
