@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CoverHeader from "@/components/CoverHeader";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
-import Sidebar from "@/components/Sidebar";
+import SidebarMode from "@/components/SidebarMode";
 import LegacySidebar from "@/components/LegacySidebar";
 import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
@@ -95,7 +95,7 @@ function getCoverList(settings: any, fallback: string): string[] {
 
 export default async function ProfilePage() {
   const owner = await getOwner();
-  const [postsData, settings, minimalMode] = await Promise.all([
+  const [postsData, settings] = await Promise.all([
     getOwnerPosts(owner.id),
     getSettings(),
     getMinimalMode(),
@@ -129,7 +129,7 @@ export default async function ProfilePage() {
           </div>
         </div>
 
-        {minimalMode ? <Sidebar owner={owner} /> : <LegacySidebar owner={owner} />}
+        <SidebarMode owner={owner} withArticleList={false} />
       </div>
 
       <FloatingActions />

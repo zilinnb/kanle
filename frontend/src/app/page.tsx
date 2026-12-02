@@ -2,7 +2,7 @@ import CoverHeader from "@/components/CoverHeader";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import PostList from "@/components/PostList";
 import TopBar from "@/components/TopBar";
-import Sidebar from "@/components/Sidebar";
+import SidebarMode from "@/components/SidebarMode";
 import LegacySidebar from "@/components/LegacySidebar";
 import ArticleListSidebar from "@/components/ArticleListSidebar";
 import LegacyArticleListSidebar from "@/components/LegacyArticleListSidebar";
@@ -82,7 +82,6 @@ function getCoverList(settings: any, fallback: string): string[] {
 export default async function Home() {
   const [owner, postsData, settings] = await Promise.all([getOwner(), getPosts(), getSettings()]);
   const coverUrls = getCoverList(settings, owner.cover);
-  const minimalMode = settings?.minimalMode !== false;
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-wechat-white md:bg-wechat-bg">
@@ -111,17 +110,7 @@ export default async function Home() {
           </main>
         </div>
 
-        {minimalMode ? (
-          <>
-            <Sidebar owner={owner} />
-            <ArticleListSidebar />
-          </>
-        ) : (
-          <>
-            <LegacySidebar owner={owner} />
-            <LegacyArticleListSidebar />
-          </>
-        )}
+        <SidebarMode owner={owner} />
       </div>
 
       {/* Floating actions: theme toggle + back to top (bottom-right) */}
