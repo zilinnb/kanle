@@ -128,6 +128,20 @@ function buildRemotePath(pathPrefix: string, originalName: string): string {
     : `${year}/${month}/${fileName}`;
 }
 
+/** 修正 multipart 文件名被按 latin1 解码导致的乱码。 */
+function normalizeUploadFilename(name: string): string {
+  if (!name || !/[^\x00-\x7F]/.test(name)) return name;
+  try {
+    const decoded = Buffer.from(name, "latin1").toString("utf8");
+    if (!decoded.includes("\uFFFD") && Buffer.from(decoded, "utf8").toString("latin1") === name) {
+      return decoded;
+    }
+  } catch {
+    // keep original
+  }
+  return name;
+}
+
 /** 统一的文件存储处理：又拍云优先，本地回退 */
 async function storeFile(
   buffer: Buffer,
@@ -135,6 +149,7 @@ async function storeFile(
   mimeType: string,
   uploaderId: string
 ): Promise<{ url: string; storageType: "upyun" | "local"; mediaId: string }> {
+  const safeOriginalName = normalizeUploadFilename(originalName);
   let url: string;
   let storageType: "upyun" | "local";
 
@@ -143,19 +158,19 @@ async function storeFile(
   if (upyunReady) {
     try {
       const cfg = await getUpyunConfig();
-      const remotePath = buildRemotePath(cfg.path, originalName);
+      const remotePath = buildRemotePath(cfg.path, safeOriginalName);
       url = await uploadToUpyun(buffer, remotePath, mimeType);
       storageType = "upyun";
     } catch (err: any) {
       // 又拍云上传失败，回退到本地
       console.error(`[upload] 又拍云上传失败，回退本地: ${err.message}`);
-      const local = buildLocalPath(originalName);
+      const local = buildLocalPath(safeOriginalName);
       fs.writeFileSync(local.fullPath, buffer);
       url = local.url;
       storageType = "local";
     }
   } else {
-    const local = buildLocalPath(originalName);
+    const local = buildLocalPath(safeOriginalName);
     fs.writeFileSync(local.fullPath, buffer);
     url = local.url;
     storageType = "local";
@@ -163,7 +178,7 @@ async function storeFile(
 
   // 记录到媒体库
   const media = await Media.create({
-    filename: originalName,
+    filename: safeOriginalName,
     url,
     storageType,
     mimeType,
