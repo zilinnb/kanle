@@ -18,7 +18,7 @@ import { getMinimalMode } from "@/lib/get-minimal-mode";
 const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
-export const revalidate = 10;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   try {

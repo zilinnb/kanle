@@ -16,7 +16,7 @@ import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 
-export const revalidate = 10;
+export const dynamic = "force-dynamic";
 
 async function getPost(id: string): Promise<Post | null> {
   try {

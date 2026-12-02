@@ -20,7 +20,7 @@ const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
 // ISR：10 秒重新验证（后端写操作后会触发按需重验证，10秒仅作安全网）
-export const revalidate = 10;
+export const dynamic = "force-dynamic";
 
 async function getOwner(): Promise<User> {
   try {
