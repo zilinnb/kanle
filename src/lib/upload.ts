@@ -4,10 +4,15 @@ const BASE_URL = API_URL.replace(/\/api$/, "");
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "";
 /** Whether BASE_URL points to a local dev server */
 const IS_LOCAL_BASE = BASE_URL.startsWith("http://localhost") || BASE_URL.startsWith("http://127.0.0.1");
+/** 前后端分离部署时的真实后端域名（例如 https://kanle.net） */
+const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "");
 
 export function toAbsoluteUrl(url: string) {
   if (!url || typeof url !== "string") return "";
   if (url.startsWith("http")) return url;
+  if (BACKEND_ORIGIN && url.startsWith("/uploads/")) {
+    return `${BACKEND_ORIGIN}${url}`;
+  }
   // Keep relative paths as-is — Next.js rewrites proxy /uploads and /api to backend.
   // Avoid converting to http://localhost:4000 in production builds, which causes
   // Next.js Image optimizer "resolved to private ip" errors.

@@ -60,10 +60,12 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
   };
 
+  // EdgeOne 等前后端分离部署：媒体资源在后端域名，页面/域名在前端。
+  const assetOrigin = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "") || domain;
+  const absoluteAsset = (url: string) => (url.startsWith("http") ? url : `${assetOrigin}${url}`);
+
   if (faviconUrl) {
-    const faviconFullUrl = faviconUrl.startsWith("http")
-      ? faviconUrl
-      : `${domain || ""}${faviconUrl}`;
+    const faviconFullUrl = absoluteAsset(faviconUrl);
     metadata.icons = {
       icon: faviconFullUrl,
       shortcut: faviconFullUrl,
@@ -80,9 +82,7 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   if (ogImage) {
-    const ogImageUrl = ogImage.startsWith("http")
-      ? ogImage
-      : `${domain || ""}${ogImage}`;
+    const ogImageUrl = absoluteAsset(ogImage);
     metadata.openGraph = {
       title: siteName,
       description,
