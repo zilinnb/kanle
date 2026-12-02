@@ -1,6 +1,20 @@
 import { create } from "zustand";
 import { cdnUrl } from "./upload";
 
+/**
+ * 前后端分离部署（如 EdgeOne 前端 + 独立服务器后端）时，
+ * 让 /uploads/... 始终指向真实后端，而不是前端域名。
+ */
+const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "");
+
+function withBackendOrigin(url: string): string {
+  if (!url) return url;
+  if (BACKEND_ORIGIN && url.startsWith("/uploads/")) {
+    return `${BACKEND_ORIGIN}${url}`;
+  }
+  return url;
+}
+
 interface SiteSettingsState {
   /** 动态内容折叠字数阈值，0 表示不折叠 */
   postCollapseLength: number;
@@ -154,6 +168,6 @@ export function useCdnUrl(): (url: string) => string {
  */
 export function getImageUrl(url: string): string {
   const cdnProxyUrl = useSiteSettings.getState().cdnProxyUrl;
-  return cdnUrl(url, cdnProxyUrl);
+  return withBackendOrigin(cdnUrl(url, cdnProxyUrl));
 }
 
