@@ -64,6 +64,14 @@ app.get("/api/health", (_req, res) => {
 });
 
 // API routes
+// API 数据必须实时，禁止 CDN/浏览器缓存（静态上传资源由 Nginx 单独长缓存）
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  next();
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/posts", postsRoutes);
 app.use("/api/users", usersRoutes);
