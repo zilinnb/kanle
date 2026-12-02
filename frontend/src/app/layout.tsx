@@ -8,6 +8,8 @@ import AnalyticsInjector from "@/components/AnalyticsInjector";
 import EmojiFadeController from "@/components/EmojiFadeController";
 import { getApiUrl } from "@/lib/api-fetch";
 
+export const dynamic = "force-dynamic";
+
 const API_URL = getApiUrl();
 
 export const viewport: Viewport = {
