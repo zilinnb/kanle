@@ -61,7 +61,7 @@ export default function ProfileTimeline({
   // 但该维度点赞已被 migrateLikesToUserId 升级，导致 meLiked 错误
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -85,7 +85,7 @@ export default function ProfileTimeline({
       return;
     }
     let cancelled = false;
-    fetch(`${API_URL}/ads`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() })
+    fetch(`${API_URL}/ads?_=${Date.now()}`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled) return;
@@ -115,7 +115,7 @@ export default function ProfileTimeline({
         const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
         const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
         const res = await fetch(
-          `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${emailQ}`,
+          `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`,
           {
             cache: "no-store",
             credentials: "include",
@@ -149,7 +149,7 @@ export default function ProfileTimeline({
       const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
       const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
       const res = await fetch(
-        `${API_URL}/posts?userId=${ownerId}&page=${page + 1}&limit=${PAGE_SIZE}${emailQ}`,
+        `${API_URL}/posts?userId=${ownerId}&page=${page + 1}&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`,
         {
           cache: "no-store",
           credentials: "include",

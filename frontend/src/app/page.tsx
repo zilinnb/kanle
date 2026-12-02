@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/users/owner?_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
@@ -34,7 +34,7 @@ async function getOwner(): Promise<User> {
 
 async function getPosts() {
   try {
-    const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}&_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return { data: [], hasMore: false };
     const json = await res.json();
     return { data: json.data || [], hasMore: json.pagination?.hasMore ?? false };
@@ -45,7 +45,7 @@ async function getPosts() {
 
 async function getSettings() {
   try {
-    const res = await fetch(`${API_URL}/settings`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/settings?_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {

@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/users/owner?_=${Date.now()}`, { cache: "no-store" });
     const owner: User = res.ok ? await res.json() : fallbackOwner;
     return {
       title: `${owner.nickname} 的归档`,
@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/users/owner?_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
@@ -47,7 +47,7 @@ async function getOwner(): Promise<User> {
 async function getOwnerPosts(ownerId: string) {
   try {
     const res = await fetch(
-      `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}`,
+      `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}&_=${Date.now()}`,
       { cache: "no-store" }
     );
     if (!res.ok) return { data: [], hasMore: false };
@@ -60,7 +60,7 @@ async function getOwnerPosts(ownerId: string) {
 
 async function getSettings() {
   try {
-    const res = await fetch(`${API_URL}/settings`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/settings?_=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
