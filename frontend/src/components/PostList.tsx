@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import PostCard from "@/components/PostCard";
 import { useSiteSettings } from "@/lib/site-settings-store";
 import { authFetchHeaders } from "@/lib/auth";
+import { getApiUrl } from "@/lib/api-fetch";
 
 const REVALIDATE_SECRET = process.env.NEXT_PUBLIC_REVALIDATE_SECRET || "kanle-revalidate";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
 interface PostListProps {
@@ -53,7 +54,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
   // 否则后端走 cookie visitorId 维度，但该维度点赞已被 migrateLikesToUserId 升级，导致 meLiked 错误。
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -90,7 +91,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
       try {
         const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
         const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
-        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}${emailQ}`, {
+        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`, {
           cache: "no-store",
           credentials: "include",
           headers: authFetchHeaders(),

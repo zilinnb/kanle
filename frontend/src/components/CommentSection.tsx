@@ -7,8 +7,9 @@ import { cravatarUrl } from "@/lib/avatar";
 import { getCurrentUser, CurrentUser } from "@/lib/auth";
 import { X, Smile, ChevronDown, ChevronUp } from "lucide-react";
 import { EMOJI_LIST, editableToShortcode } from "@/lib/emoji";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface CommentSectionProps {
   postId: string;

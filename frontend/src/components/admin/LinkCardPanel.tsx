@@ -5,8 +5,9 @@ import { Loader2, Link2 } from "lucide-react";
 import type { LinkCard } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import AdminModal from "./AdminModal";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface LinkCardPanelProps {
   open: boolean;

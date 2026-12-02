@@ -30,8 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
   try {
     const [settingsRes, ownerRes] = await Promise.all([
-      fetch(`${API_URL}/settings`, { next: { revalidate: 60 } }),
-      fetch(`${API_URL}/users/owner`, { next: { revalidate: 60 } }),
+      fetch(`${API_URL}/settings`, { cache: "no-store" }),
+      fetch(`${API_URL}/users/owner`, { cache: "no-store" }),
     ]);
 
     if (settingsRes.ok) {
@@ -104,7 +104,7 @@ export default async function RootLayout({
   let rssEnabled = true;
   let analyticsCode = "";
   try {
-    const settingsRes = await fetch(`${API_URL}/settings`, { next: { revalidate: 60 } });
+    const settingsRes = await fetch(`${API_URL}/settings`, { cache: "no-store" });
     if (settingsRes.ok) {
       const settings = await settingsRes.json();
       if (settings.fontUrl) fontUrl = settings.fontUrl;

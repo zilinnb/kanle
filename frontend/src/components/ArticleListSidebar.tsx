@@ -8,8 +8,9 @@ import { useSiteSettings, getImageUrl } from "@/lib/site-settings-store";
 import LazyImage from "./LazyImage";
 import DoubanSidebar from "./DoubanSidebar";
 import { useDockReveal } from "@/lib/use-dock-reveal";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface ArticleListItem {
   id: string;

@@ -21,8 +21,9 @@ import ActionMenu from "@/components/ActionMenu";
 import CommentSection from "@/components/CommentSection";
 import LazyImage from "@/components/LazyImage";
 import DoubanEmbedCard from "@/components/article/DoubanEmbedCard";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface PostDetailProps {
   post: Post;

@@ -56,8 +56,9 @@ import MediaPicker, { type PickerMediaItem } from "./MediaPicker";
 import DoubanPicker from "./DoubanPicker";
 import DoubanEmbedCard from "./article/DoubanEmbedCard";
 import DoubanSidebar from "./DoubanSidebar";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const AUDIO_BASE = API_URL.replace("/api", "");
 
 /** 插件 platform 名 → 对应的真实音乐平台名（复用 mock-data 统一口径） */

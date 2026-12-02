@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CoverHeader from "@/components/CoverHeader";
 import DesktopDecorations from "@/components/DesktopDecorations";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
-import Sidebar from "@/components/Sidebar";
+import SidebarMode from "@/components/SidebarMode";
 import LegacySidebar from "@/components/LegacySidebar";
 import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
@@ -18,11 +18,11 @@ import { getMinimalMode } from "@/lib/get-minimal-mode";
 const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
-export const revalidate = 10;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
     const owner: User = res.ok ? await res.json() : fallbackOwner;
     return {
       title: `${owner.nickname} 的归档`,
@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
@@ -48,7 +48,7 @@ async function getOwnerPosts(ownerId: string) {
   try {
     const res = await fetch(
       `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}`,
-      { next: { revalidate: 10 } }
+      { cache: "no-store" }
     );
     if (!res.ok) return { data: [], hasMore: false };
     const json = await res.json();
@@ -60,7 +60,7 @@ async function getOwnerPosts(ownerId: string) {
 
 async function getSettings() {
   try {
-    const res = await fetch(`${API_URL}/settings`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/settings`, { cache: "no-store" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -95,7 +95,7 @@ function getCoverList(settings: any, fallback: string): string[] {
 
 export default async function ProfilePage() {
   const owner = await getOwner();
-  const [postsData, settings, minimalMode] = await Promise.all([
+  const [postsData, settings] = await Promise.all([
     getOwnerPosts(owner.id),
     getSettings(),
     getMinimalMode(),
@@ -129,7 +129,7 @@ export default async function ProfilePage() {
           </div>
         </div>
 
-        {minimalMode ? <Sidebar owner={owner} /> : <LegacySidebar owner={owner} />}
+        <SidebarMode owner={owner} withArticleList={false} />
       </div>
 
       <FloatingActions />

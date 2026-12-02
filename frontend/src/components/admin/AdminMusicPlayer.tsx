@@ -5,8 +5,9 @@ import { createPortal } from "react-dom";
 import { SkipBack, SkipForward, ListMusic, X } from "lucide-react";
 import { getGlobalAudio } from "@/lib/global-audio";
 import { useMusicPlayer, type PostMusicInfo } from "@/lib/music-player-store";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const AUDIO_BASE = API_URL.replace("/api", "");
 
 function toAbsolute(url: string): string {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getApiUrl } from "@/lib/api-fetch";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -364,7 +365,7 @@ export default function AdminUsers() {
 
     Promise.all([
       apiFetch("/admin/users").then((res) => res.json()),
-      fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api"}/settings`, { cache: "no-store" }).then((res) => res.json()),
+      fetch(`${getApiUrl()}/settings`, { cache: "no-store" }).then((res) => res.json()),
     ])
       .then(([data, settings]: [User[], any]) => {
         if (Array.isArray(data)) {
