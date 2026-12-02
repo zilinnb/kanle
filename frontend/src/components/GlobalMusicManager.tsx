@@ -6,8 +6,9 @@ import { getGlobalAudio } from "@/lib/global-audio";
 import { useMusicPlayer, type LyricLine, type PlaylistTrack } from "@/lib/music-player-store";
 import { useSiteSettings } from "@/lib/site-settings-store";
 import { notifyMusicStarted } from "@/lib/media-audio-focus";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const AUDIO_BASE = API_URL.replace("/api", "");
 
 function toAbsolute(url: string): string {

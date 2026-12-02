@@ -8,8 +8,9 @@ import { findParentComment, findRootCommentId } from "@/lib/comment-utils";
 import { getCurrentUser, CurrentUser } from "@/lib/auth";
 import { EMOJI_LIST, editableToShortcode, renderTextWithEmoji } from "@/lib/emoji";
 import { Smile, ThumbsUp, X, ChevronDown, ChevronUp } from "lucide-react";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface ArticleCommentSectionProps {
   post: Post;

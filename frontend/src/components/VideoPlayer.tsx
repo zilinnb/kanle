@@ -7,8 +7,9 @@ import { toAbsoluteUrl } from "@/lib/upload";
 import { useAutoplayOnVisible } from "@/lib/use-autoplay-on-visible";
 import VideoPlayerModal from "./VideoPlayerModal";
 import CustomVideoPlayer from "./CustomVideoPlayer";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 const PLATFORM_LABELS: Record<string, string> = {
   douyin: "抖音",

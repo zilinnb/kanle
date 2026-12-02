@@ -8,8 +8,9 @@ import { useMusicPlayer } from "@/lib/music-player-store";
 import { getGlobalAudio } from "@/lib/global-audio";
 import { getImageUrl } from "@/lib/site-settings-store";
 import LazyImage from "./LazyImage";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 function resolveCover(cover: string): string {
   return getImageUrl(cover);

@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import PostCard from "@/components/PostCard";
 import { useSiteSettings } from "@/lib/site-settings-store";
 import { authFetchHeaders } from "@/lib/auth";
+import { getApiUrl } from "@/lib/api-fetch";
 
 const REVALIDATE_SECRET = process.env.NEXT_PUBLIC_REVALIDATE_SECRET || "kanle-revalidate";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
 interface PostListProps {

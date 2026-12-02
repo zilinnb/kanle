@@ -8,9 +8,10 @@ import { authFetchHeaders } from "@/lib/auth";
 import type { Post } from "@/lib/mock-data";
 import ProfilePinnedStrip from "./ProfilePinnedStrip";
 import TimelinePostCard from "./TimelinePostCard";
+import { getApiUrl } from "@/lib/api-fetch";
 
 const REVALIDATE_SECRET = process.env.NEXT_PUBLIC_REVALIDATE_SECRET || "kanle-revalidate";
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
 /**
