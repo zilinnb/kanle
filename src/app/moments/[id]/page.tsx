@@ -14,12 +14,12 @@ import { getApiUrl } from "@/lib/api-fetch";
 
 const API_URL = getApiUrl();
 
-export const revalidate = 10;
+export const revalidate = 300;
 
 async function getPost(id: string): Promise<Post | null> {
   try {
     const res = await fetch(`${API_URL}/posts/${id}`, {
-      next: { revalidate: 10 },
+      next: { revalidate: 300 },
     });
     if (!res.ok) return null;
     return res.json();
@@ -30,7 +30,7 @@ async function getPost(id: string): Promise<Post | null> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 300 } });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
