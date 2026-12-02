@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 async function getPost(id: string): Promise<Post | null> {
   try {
     const res = await fetch(`${API_URL}/posts/${id}`, {
-      next: { revalidate: 10 },
+      cache: "no-store",
     });
     if (!res.ok) return null;
     return res.json();
@@ -32,7 +32,7 @@ async function getPost(id: string): Promise<Post | null> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 10 } });
+    const res = await fetch(`${API_URL}/users/owner`, { cache: "no-store" });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
