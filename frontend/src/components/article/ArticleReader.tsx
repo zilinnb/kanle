@@ -79,7 +79,7 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
     const params = new URLSearchParams();
     if (email) params.set("email", email);
     params.set("view", "1");
-    const url = `${API_URL}/posts/${post.id}?${params.toString()}`;
+    const url = `${API_URL}/posts/${post.id}?${params.toString()}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",

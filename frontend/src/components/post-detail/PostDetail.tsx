@@ -102,7 +102,7 @@ export default function PostDetail({ post }: PostDetailProps) {
   // 必须带 Authorization header 让后端识别登录用户，走 userId 维度查询。
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts/${post.id}${email ? `?email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts/${post.id}?${email ? `email=${encodeURIComponent(email)}&` : ""}_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
