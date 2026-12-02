@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { getGlobalAudio } from "@/lib/global-audio";
 import { useMusicPlayer, type LyricLine, type PlaylistTrack } from "@/lib/music-player-store";
 import { useSiteSettings } from "@/lib/site-settings-store";
+import { notifyMusicStarted } from "@/lib/media-audio-focus";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 const AUDIO_BASE = API_URL.replace("/api", "");
@@ -71,8 +73,93 @@ async function fetchLyric(
  * 4. 歌词 fetch（监听 activePostMusic / playlist[currentIndex] 变化）
  */
 export default function GlobalMusicManager() {
+  const pathname = usePathname();
+  const isAdminRoute = pathname?.startsWith("/admin") ?? false;
   const initRef = useRef(false);
   const lyricAbortRef = useRef<AbortController | null>(null);
+  // 背景歌单里某些平台曲目可能 403/404；记录失败索引并自动跳到下一首可播放曲目。
+  const failedTrackIndexesRef = useRef<Set<number>>(new Set());
+  const autoplayAttemptedRef = useRef(false);
+
+  // 直接订阅设置，后台切换“进入网站自动播放”后，无需刷新页面也能立即响应。
+  const musicAutoplay = useSiteSettings((s) => s.musicAutoplay);
+  const musicLoaded = useMusicPlayer((s) => s.musicLoaded);
+  const musicUrl = useMusicPlayer((s) => s.musicUrl);
+  const activePostMusicForAutoplay = useMusicPlayer((s) => s.activePostMusic);
+
+  const tryAutoplay = useCallback((url: string) => {
+    const audio = getGlobalAudio();
+    if (!audio || !url) return;
+    if (!audio.paused && !audio.ended) return;
+
+    audio.src = url;
+    audio.volume = 1;
+    audio.muted = false;
+
+    const cleanupUnlock = () => {
+      document.removeEventListener("pointerdown", unlock, true);
+      document.removeEventListener("touchstart", unlock, true);
+      document.removeEventListener("keydown", unlock, true);
+    };
+
+    const unlock = () => {
+      audio.muted = false;
+      const state = useMusicPlayer.getState();
+      state.setMuted(false);
+      state.setAutoplayMuted(false);
+      audio.play().catch(() => {});
+      cleanupUnlock();
+    };
+
+    const attachUnlock = () => {
+      document.addEventListener("pointerdown", unlock, true);
+      document.addEventListener("touchstart", unlock, true);
+      document.addEventListener("keydown", unlock, true);
+    };
+
+    const startMutedFallback = async () => {
+      try {
+        audio.muted = true;
+        await audio.play();
+        const st = useMusicPlayer.getState();
+        st.setMuted(true);
+        st.setAutoplayMuted(true);
+        attachUnlock();
+      } catch {
+        // 静音自动播放也被拦截：等用户第一次交互后再开始播放。
+        audio.muted = false;
+        const st = useMusicPlayer.getState();
+        st.setMuted(false);
+        st.setAutoplayMuted(true);
+        attachUnlock();
+      }
+    };
+
+    audio.play().catch(startMutedFallback);
+  }, []);
+
+  // 自动播放只由“设置 + 音乐是否加载完成”驱动，不再依赖一次性的 fetch。
+  // 后台页面不播放背景音乐；进入后台会暂停，离开后台后可按设置恢复。
+  useEffect(() => {
+    if (isAdminRoute || activePostMusicForAutoplay) return;
+    if (!musicAutoplay) {
+      autoplayAttemptedRef.current = false;
+      return;
+    }
+    if (!musicLoaded || !musicUrl) return;
+    if (autoplayAttemptedRef.current) return;
+    autoplayAttemptedRef.current = true;
+    tryAutoplay(musicUrl);
+  }, [isAdminRoute, activePostMusicForAutoplay, musicAutoplay, musicLoaded, musicUrl, tryAutoplay]);
+
+  useEffect(() => {
+    if (!isAdminRoute) return;
+    const audio = getGlobalAudio();
+    if (!audio || audio.paused) return;
+    audio.pause();
+    // 进入后台前音乐是播放状态，允许离开后台后按自动播放设置恢复。
+    autoplayAttemptedRef.current = false;
+  }, [isAdminRoute]);
 
   // ===== 1. 首次 fetch /api/music =====
   useEffect(() => {
@@ -110,16 +197,7 @@ export default function GlobalMusicManager() {
           currentIndex: data.currentIndex || 0,
         });
 
-        // 自动播放：站点设置开启时尝试播放（浏览器可能阻止，静默失败）
-        if (useSiteSettings.getState().musicAutoplay) {
-          const audio = getGlobalAudio();
-          if (audio) {
-            audio.src = musicUrl;
-            audio.play().catch(() => {
-              // 浏览器阻止自动播放，用户需手动点击播放
-            });
-          }
-        }
+        // 自动播放交给下面监听 musicAutoplay 的 effect 统一处理。
       })
       .catch(() => {
         // fetch 失败（网络错误/后端不可达）：标记已加载，避免骨架永久占位
@@ -145,10 +223,13 @@ export default function GlobalMusicManager() {
     };
     const onPlay = () => {
       const st = useMusicPlayer.getState();
+      failedTrackIndexesRef.current.clear();
       st.setPlaying(true);
       st.setLoading(false);
       st.setSwitching(false);
       st.setAudioError(false);
+      // 音乐开始播放时，让所有有声视频自动静音，避免两路声音叠加。
+      notifyMusicStarted();
     };
     const onPause = () => {
       useMusicPlayer.getState().setPlaying(false);
@@ -186,8 +267,37 @@ export default function GlobalMusicManager() {
       const st = useMusicPlayer.getState();
       st.setSwitching(false);
       st.setLoading(false);
-      st.setAudioError(true);
       st.setPlaying(false);
+
+      // 背景歌单：某个平台的链接可能 403/404，自动跳到下一个未失败的曲目。
+      if (!st.activePostMusic && st.playlist.length > 1) {
+        const failed = failedTrackIndexesRef.current;
+        failed.add(st.currentIndex);
+        if (failed.size < st.playlist.length) {
+          let next = st.currentIndex;
+          for (let i = 0; i < st.playlist.length; i++) {
+            next = (next + 1) % st.playlist.length;
+            if (!failed.has(next)) break;
+          }
+          const track = st.playlist[next];
+          if (track) {
+            st.switchToTrack(next);
+            st.setAudioError(false);
+            st.setSwitching(true);
+            st.setLoading(true);
+            audio.src = track.mp3url;
+            audio.load();
+            audio.play().catch(() => {
+              st.setSwitching(false);
+              st.setLoading(false);
+              st.setAudioError(true);
+            });
+            return;
+          }
+        }
+      }
+
+      st.setAudioError(true);
     };
     const onWaiting = () => useMusicPlayer.getState().setLoading(true);
     const onPlaying = () => useMusicPlayer.getState().setLoading(false);

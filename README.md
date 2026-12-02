@@ -69,6 +69,9 @@
 
 ## 部署教程（Debian 12 全新服务器）
 
+> 更完整的三套部署方案见：
+> [宝塔面板 / 1Panel / Windows 部署指南](docs/deployment/README.md)
+
 本教程适用于一台全新的 Debian 12 服务器，从零开始安装所有依赖并部署 kanle。
 
 ### 前置条件
@@ -208,7 +211,7 @@ ADMIN_PASSWORD=123456
 ADMIN_USERNAME=admin
 
 # 前端地址（有域名填 https://你的域名.com，没域名填 http://服务器IP）
-CLIENT_URL=http://localhost:3000
+CLIENT_URL=http://localhost:3003
 
 # 按需重验证密钥（须与前端一致，默认即可）
 REVALIDATE_SECRET=kanle-revalidate
@@ -267,7 +270,7 @@ NEXT_PUBLIC_REVALIDATE_SECRET=kanle-revalidate
 REVALIDATE_SECRET=kanle-revalidate
 
 # standalone 服务监听
-PORT=3000
+PORT=3003
 HOSTNAME=0.0.0.0
 ```
 
@@ -288,7 +291,7 @@ pm2 save
 验证前端是否正常：
 
 ```bash
-curl http://localhost:3000
+curl http://localhost:3003
 # 返回 HTML 即正常
 ```
 
@@ -313,7 +316,7 @@ nginx -t
 nginx -s reload
 ```
 
-> **端口说明**：外部只需放行 80（HTTP）和 443（HTTPS）。前端 3000 和后端 4000 端口由 Nginx 反向代理，不需要对外暴露。
+> **端口说明**：外部只需放行 80（HTTP）和 443（HTTPS）。前端 3003 和后端 4000 端口由 Nginx 反向代理，不需要对外暴露。
 
 ### 第 11 步：配置 SSL 证书（有域名时推荐）
 
@@ -404,7 +407,7 @@ pm2 restart kanle-frontend
 | `ADMIN_EMAIL` | 是 | `admin@kanle.net` | 初始管理员邮箱（仅首次创建生效） |
 | `ADMIN_PASSWORD` | 是 | `123456` | 初始管理员密码（仅首次创建生效） |
 | `ADMIN_USERNAME` | 否 | `admin` | 管理员用户名 |
-| `CLIENT_URL` | 否 | `http://localhost:3000` | 前端地址（CORS + revalidate 回调） |
+| `CLIENT_URL` | 否 | `http://localhost:3003` | 前端地址（CORS + revalidate 回调） |
 | `REVALIDATE_SECRET` | 否 | `kanle-revalidate` | 按需重验证密钥（须与前端一致） |
 
 ### 前端（`frontend/.env.local`）

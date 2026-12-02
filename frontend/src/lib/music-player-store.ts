@@ -115,6 +115,8 @@ interface MusicPlayerState {
   showLyricPanel: boolean;
   /** 静音状态 */
   muted: boolean;
+  /** 自动播放被浏览器拦截，已改为静音播放，等待用户首次交互后自动开声 */
+  autoplayMuted: boolean;
   /** 音频错误 */
   audioError: boolean;
   /** 音乐数据是否已从 API 加载完成 */
@@ -154,6 +156,8 @@ interface MusicPlayerState {
   setShowLyricPanel: (show: boolean) => void;
   /** 设置静音状态 */
   setMuted: (muted: boolean) => void;
+  /** 标记/清除“自动播放被拦截，等待首次交互开声” */
+  setAutoplayMuted: (blocked: boolean) => void;
   /** 设置音频错误 */
   setAudioError: (error: boolean) => void;
   /** 设置切歌过渡 */
@@ -177,6 +181,7 @@ export const useMusicPlayer = create<MusicPlayerState>((set, get) => ({
   currentLyricIndex: -1,
   showLyricPanel: false,
   muted: false,
+  autoplayMuted: false,
   audioError: false,
   musicLoaded: false,
   switching: false,
@@ -231,6 +236,7 @@ export const useMusicPlayer = create<MusicPlayerState>((set, get) => ({
   setCurrentLyricIndex: (index) => set({ currentLyricIndex: index }),
   setShowLyricPanel: (show) => set({ showLyricPanel: show }),
   setMuted: (muted) => set({ muted }),
+  setAutoplayMuted: (blocked) => set({ autoplayMuted: blocked }),
   setAudioError: (error) => set({ audioError: error }),
   setSwitching: (switching) => set({ switching }),
 }));

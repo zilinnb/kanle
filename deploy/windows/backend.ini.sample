@@ -1,0 +1,7 @@
+command=C:\Program Files\nodejs\node.exe
+arguments=dist/index.js
+workingdir=C:\Kanle\app\kanle\backend
+env.NODE_ENV=production
+stdout=C:\Kanle\logs\backend-service.out.log
+stderr=C:\Kanle\logs\backend-service.err.log
+servicelog=C:\Kanle\logs\backend-service.log

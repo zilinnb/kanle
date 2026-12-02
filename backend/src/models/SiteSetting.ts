@@ -15,6 +15,12 @@ interface SiteSettingAttributes {
   musicSource: string;
   playlistId: string;
   backgroundImages: string;
+  /** 背景模式：fixed=单张固定，random=多张随机 */
+  backgroundMode: string;
+  /** 固定背景：单张图片或视频 URL */
+  backgroundFixed: string;
+  /** 随机背景：JSON 数组，每项为图片或视频 URL */
+  backgroundRandom: string;
   darkModeEnabled: boolean;
   darkModeStartTime: string;
   darkModeEndTime: string;
@@ -63,11 +69,13 @@ interface SiteSettingAttributes {
   laSecretKey: string;
   /** 51.la 应用掩码 ID（应用标识），用于请求统计数据 */
   laMaskId: string;
+  /** DeepSeek API Key，仅后台使用，用于文章校对和 AI 改文 */
+  deepseekApiKey: string;
 }
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey"
 > {}
 
 class SiteSetting
@@ -87,6 +95,9 @@ class SiteSetting
   declare musicSource: string;
   declare playlistId: string;
   declare backgroundImages: string;
+  declare backgroundMode: string;
+  declare backgroundFixed: string;
+  declare backgroundRandom: string;
   declare darkModeEnabled: boolean;
   declare darkModeStartTime: string;
   declare darkModeEndTime: string;
@@ -124,6 +135,7 @@ class SiteSetting
   declare laAccessKey: string;
   declare laSecretKey: string;
   declare laMaskId: string;
+  declare deepseekApiKey: string;
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
 }
@@ -192,6 +204,21 @@ SiteSetting.init(
       field: "playlistId",
     },
     backgroundImages: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: "[]",
+    },
+    backgroundMode: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: "random",
+    },
+    backgroundFixed: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "",
+    },
+    backgroundRandom: {
       type: DataTypes.TEXT,
       allowNull: false,
       defaultValue: "[]",
@@ -386,6 +413,12 @@ SiteSetting.init(
       allowNull: false,
       defaultValue: "",
       field: "laMaskId",
+    },
+    deepseekApiKey: {
+      type: DataTypes.STRING(255),
+      allowNull: false,
+      defaultValue: "",
+      field: "deepseekApiKey",
     },
   },
   {

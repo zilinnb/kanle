@@ -8,10 +8,14 @@ import {
   VolumeX,
   Maximize,
   Minimize,
-  Loader2,
   RotateCcw,
   RotateCw,
 } from "lucide-react";
+import {
+  acquireMediaAudioFocus,
+  releaseMediaAudioFocus,
+  subscribeMusicStarted,
+} from "@/lib/media-audio-focus";
 
 interface CustomVideoPlayerProps {
   src: string;
@@ -19,6 +23,12 @@ interface CustomVideoPlayerProps {
   autoPlay?: boolean;
   onError?: () => void;
   onLoaded?: () => void;
+  /** 单击视频时的预览回调（用于动态卡片打开大屏播放） */
+  onPreview?: () => void;
+  /** true 时单击打开预览，而不是切换播放/暂停 */
+  previewOnClick?: boolean;
+  /** 是否显示进度条、暂停、音量等播放器控件（首页动态传 false） */
+  controls?: boolean;
   className?: string;
 }
 
@@ -40,10 +50,14 @@ export default function CustomVideoPlayer({
   autoPlay = true,
   onError,
   onLoaded,
+  onPreview,
+  previewOnClick = false,
+  controls = true,
   className = "",
 }: CustomVideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const focusOwnerRef = useRef({});
   const progressRef = useRef<HTMLDivElement>(null);
   const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastClickRef = useRef<number>(0);
@@ -71,6 +85,38 @@ export default function CustomVideoPlayer({
         (navigator.maxTouchPoints > 0 || "ontouchstart" in window)
     );
   }, []);
+
+  // 视频有声播放时占用音频焦点，暂停背景音乐；静音/暂停后释放。
+  useEffect(() => {
+    const owner = focusOwnerRef.current;
+    if (playing && !muted && volume > 0) {
+      acquireMediaAudioFocus(owner);
+    } else {
+      releaseMediaAudioFocus(owner);
+    }
+    return () => releaseMediaAudioFocus(owner);
+  }, [playing, muted, volume]);
+
+  // 音乐开始播放时，当前视频自动静音，避免两路声音同时响。
+  useEffect(
+    () =>
+      subscribeMusicStarted(() => {
+        const video = videoRef.current;
+        if (video) video.muted = true;
+        setMuted(true);
+      }),
+    []
+  );
+
+  // 切换视频地址时重置就绪状态，重新显示加载层，避免短暂显示上一个视频的帧/黑屏。
+  useEffect(() => {
+    setReady(false);
+    setPlaying(false);
+    setBuffering(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setBuffered(0);
+  }, [src]);
 
   // ── 全屏状态监听 ──
   useEffect(() => {
@@ -165,6 +211,11 @@ export default function CustomVideoPlayer({
 
   // ── 视频区域单击/双击 ──
   const handleVideoClick = useCallback(() => {
+    // 首页动态：完全不显示播放器控件，单击直接打开预览。
+    if (!controls) {
+      if (previewOnClick && onPreview) onPreview();
+      return;
+    }
     const now = Date.now();
     const diff = now - lastClickRef.current;
     if (diff < 300 && diff > 0) {
@@ -177,11 +228,15 @@ export default function CustomVideoPlayer({
     // 延迟 250ms 判断是否双击
     setTimeout(() => {
       if (lastClickRef.current === now) {
-        togglePlay();
+        if (previewOnClick && onPreview) {
+          onPreview();
+        } else {
+          togglePlay();
+        }
         lastClickRef.current = 0;
       }
     }, 250);
-  }, [isTouch, toggleFullscreen, togglePlay]);
+  }, [controls, isTouch, toggleFullscreen, togglePlay, previewOnClick, onPreview]);
 
   // ── 进度条拖拽（Pointer Events）──
   const getTimeFromPointer = useCallback((clientX: number): number => {
@@ -346,15 +401,15 @@ export default function CustomVideoPlayer({
       className={`relative w-full bg-black overflow-hidden select-none group ${className}`}
       style={{
         aspectRatio: "16 / 9",
-        touchAction: "none",
+        touchAction: "pan-y",
         WebkitTouchCallout: "none",
         WebkitUserSelect: "none",
         userSelect: "none",
       }}
-      onMouseMove={showControls}
-      onMouseLeave={hideControlsImmediately}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
+      onMouseMove={controls ? showControls : undefined}
+      onMouseLeave={controls ? hideControlsImmediately : undefined}
+      onKeyDown={controls ? handleKeyDown : undefined}
+      tabIndex={controls ? 0 : -1}
     >
       {/* 视频元素 */}
       <video
@@ -362,6 +417,7 @@ export default function CustomVideoPlayer({
         src={src}
         poster={poster}
         autoPlay={autoPlay}
+        loop
         playsInline
         preload="auto"
         onLoadedMetadata={onLoadedMetadata}
@@ -381,8 +437,11 @@ export default function CustomVideoPlayer({
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
         onEnded={() => {
-          setPlaying(false);
-          setControlsVisible(true);
+          const v = videoRef.current;
+          if (v) {
+            v.currentTime = 0;
+            v.play().catch(() => setPlaying(false));
+          }
         }}
         onError={handleVideoError}
         onClick={handleVideoClick}
@@ -390,20 +449,29 @@ export default function CustomVideoPlayer({
         style={{ outline: "none" }}
       />
 
-      {/* 中央缓冲指示 */}
-      {buffering && ready && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <Loader2 className="h-10 w-10 animate-spin text-white/90" />
+      {/* 加载/缓冲：从画面中心缓慢扩散的微弱涟漪，不显示圆点、进度条或文字 */}
+      {(!ready || buffering) && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/20" />
+            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/15 [animation-delay:0.9s]" />
+            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/10 [animation-delay:1.8s]" />
+          </div>
         </div>
       )}
 
       {/* 中央播放按钮（暂停时） */}
-      {!playing && !buffering && ready && (
+      {controls && !playing && !buffering && ready && (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            togglePlay();
+            // 动态卡片：点击中央播放按钮也进入预览；普通播放器仍为播放/暂停。
+            if (previewOnClick && onPreview) {
+              onPreview();
+            } else {
+              togglePlay();
+            }
           }}
           className="absolute inset-0 flex items-center justify-center"
           aria-label="播放"
@@ -415,6 +483,7 @@ export default function CustomVideoPlayer({
       )}
 
       {/* 控件栏 */}
+      {controls && (
       <div
         className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-2 px-2 sm:px-3 transition-opacity duration-300 ${
           controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"
@@ -567,6 +636,7 @@ export default function CustomVideoPlayer({
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

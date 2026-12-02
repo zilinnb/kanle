@@ -24,27 +24,37 @@ function FadeImage({
   className?: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    setLoaded(false);
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+  }, [src]);
+
   // CDN 代理 URL 不经过 next/image（避免双重优化 + remotePatterns 白名单问题）
   if (isCdnUrl(src)) {
     return (
       <img
+        ref={imgRef}
         src={src}
         alt={alt}
         decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
-        className={`${className} h-full w-full object-cover transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"}`}
+        className={`${className} h-full w-full object-cover transition-opacity duration-700 ease-out ${loaded ? "opacity-100" : "opacity-0"}`}
       />
     );
   }
   return (
     <Image
+      ref={imgRef}
       src={src}
       alt={alt}
       fill
       sizes={sizes}
       onLoad={() => setLoaded(true)}
-      className={`${className} transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"}`}
+      className={`${className} transition-opacity duration-700 ease-out ${loaded ? "opacity-100" : "opacity-0"}`}
     />
   );
 }

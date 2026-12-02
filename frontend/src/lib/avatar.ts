@@ -1,16 +1,10 @@
 import md5 from "blueimp-md5";
 import { getImageUrl } from "./site-settings-store";
 
-// 站点 URL（用于构造默认头像的绝对 URL）
-// 优先用 NEXT_PUBLIC_SITE_URL；否则从 NEXT_PUBLIC_API_URL 推导（兼容旧配置）
-// 当 NEXT_PUBLIC_API_URL=/api（相对路径，rewrites 模式）时 SITE_URL 为空，回退到 wavatar
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_API_URL || "")
-  .replace(/\/api$/, "")
-  .replace(/\/$/, "");
-// Cravatar d 参数：有绝对站点 URL 时用站点默认头像，否则回退到 wavatar
-const DEFAULT_AVATAR_PARAM = SITE_URL.startsWith("http")
-  ? encodeURIComponent(`${SITE_URL}/default-avatar.jpg`)
-  : "wavatar";
+// Cravatar 默认图参数：
+// blank = 透明的 PNG 图像；透明区域会透出 globals.css 里的本地 SVG 占位头像。
+// 没有绑定 Cravatar 头像的陌生人/未注册访客使用这个占位。
+const DEFAULT_AVATAR_PARAM = "blank";
 
 /**
  * Generate a Cravatar avatar URL from an email address.
@@ -19,7 +13,7 @@ const DEFAULT_AVATAR_PARAM = SITE_URL.startsWith("http")
  *
  * URL params:
  *   s   - size in pixels
- *   d   - default image when no avatar exists (站点默认头像)
+ *   d   - default image when no avatar exists (blank = transparent PNG)
  *   r   - rating (g = suitable for all audiences)
  */
 export function cravatarUrl(email: string, size = 200): string {
@@ -42,7 +36,7 @@ export function resolveAvatar(avatar: string, email: string, size = 200): string
 
 /**
  * 为通知列表中的 actor 生成头像 URL。
- * 有 email 用 email hash，无 email 用昵称 hash；统一用站点默认头像作为 fallback。
+ * 有 email 用 email hash，无 email 用昵称 hash；没有 Cravatar 头像时显示透明占位图。
  */
 export function actorAvatarUrl(email: string, name: string, size = 64): string {
   const source = (email || "").trim().toLowerCase() || (name || "访客").trim().toLowerCase();

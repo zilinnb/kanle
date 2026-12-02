@@ -75,6 +75,7 @@ export default function Sidebar({ owner }: SidebarProps) {
   const [friendsHasMore, setFriendsHasMore] = useState(false);
   const [friendsLoadingMore, setFriendsLoadingMore] = useState(false);
   const friendsLoadingRef = useRef(false);
+  const allFriendLinksRef = useRef<FriendLink[]>([]);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // 友圈（RSS）文章
@@ -150,11 +151,16 @@ export default function Sidebar({ owner }: SidebarProps) {
   }, [showUserMenu]);
 
   useEffect(() => {
-    fetch(`${API_URL}/friends?page=1&limit=5`)
+    // 不传 page/limit，后端会用 RAND() 返回全部友链的随机顺序；
+    // 首页先展示 5 条，加载更多从同一份随机列表中继续取，避免重复。
+    fetch(`${API_URL}/friends`)
       .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
       .then((data: { data: FriendLink[]; pagination?: { hasMore: boolean } }) => {
-        setFriendLinks(data.data || []);
-        setFriendsHasMore(data.pagination?.hasMore || false);
+        const all = Array.isArray(data.data) ? data.data : [];
+        allFriendLinksRef.current = all;
+        setFriendLinks(all.slice(0, 5));
+        setFriendsPage(1);
+        setFriendsHasMore(all.length > 5);
       })
       .catch(() => {})
       .finally(() => setFriendsLoaded(true));
@@ -211,15 +217,15 @@ export default function Sidebar({ owner }: SidebarProps) {
     setFriendsLoadingMore(true);
     const nextPage = friendsPage + 1;
     try {
-      const res = await fetch(`${API_URL}/friends?page=${nextPage}&limit=5`);
-      const data = await res.json();
-      if (Array.isArray(data.data)) {
-        setFriendLinks((prev) => [...prev, ...data.data]);
-        setFriendsHasMore(data.pagination?.hasMore || false);
+      const all = allFriendLinksRef.current;
+      const next = all.slice(friendsPage * 5, nextPage * 5);
+      if (next.length > 0) {
+        setFriendLinks((prev) => [...prev, ...next]);
         setFriendsPage(nextPage);
+        setFriendsHasMore(nextPage * 5 < all.length);
+      } else {
+        setFriendsHasMore(false);
       }
-    } catch {
-      // ignore
     } finally {
       setFriendsLoadingMore(false);
       friendsLoadingRef.current = false;
@@ -228,13 +234,8 @@ export default function Sidebar({ owner }: SidebarProps) {
 
   const collapseFriends = useCallback(() => {
     setFriendsPage(1);
-    fetch(`${API_URL}/friends?page=1&limit=5`)
-      .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
-      .then((data: { data: FriendLink[]; pagination?: { hasMore: boolean } }) => {
-        setFriendLinks(data.data || []);
-        setFriendsHasMore(data.pagination?.hasMore || false);
-      })
-      .catch(() => {});
+    setFriendLinks(allFriendLinksRef.current.slice(0, 5));
+    setFriendsHasMore(allFriendLinksRef.current.length > 5);
   }, []);
 
   useEffect(() => {
@@ -344,7 +345,7 @@ export default function Sidebar({ owner }: SidebarProps) {
     <aside data-sidebar className="hidden lg:block lg:fixed lg:top-6 lg:left-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
       <div ref={sidebarScrollRef} className="no-scrollbar space-y-4 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:overscroll-contain">
         {/* Owner info card */}
-        <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+        <div className="sidebar-card p-4">
           {/* Social links */}
           {!settingsLoaded ? (
             <div className="flex flex-wrap justify-center gap-2.5">
@@ -510,7 +511,7 @@ export default function Sidebar({ owner }: SidebarProps) {
 
         {/* Friend links / RSS card — 仅在有友链时显示 */}
         {(!friendsLoaded || friendLinks.length > 0) && (
-          <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+          <div className="sidebar-card p-4">
             {/* 友链/友圈 切换 tab */}
             <div className="mb-3 flex gap-1">
               <button

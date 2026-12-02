@@ -101,7 +101,7 @@ export default function Loading() {
         {/* 桌面右侧 Sidebar 骨架（友链 + 登录） */}
         <aside className="hidden lg:block lg:fixed lg:top-6 lg:left-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
           <div className="space-y-4">
-            <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+            <div className="sidebar-card p-4">
               <div className="flex flex-wrap justify-center gap-2.5">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className={`h-9 w-9 rounded-xl ${BLOCK}`} />
@@ -111,7 +111,7 @@ export default function Loading() {
                 <div className={`h-8 w-full rounded-lg ${BLOCK}`} />
               </div>
             </div>
-            <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+            <div className="sidebar-card p-4">
               <div className={`mb-3 h-4 w-20 rounded ${BLOCK}`} />
               <div className="space-y-2">
                 {Array.from({ length: 4 }).map((_, i) => (

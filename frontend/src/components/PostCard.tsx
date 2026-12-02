@@ -417,7 +417,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
         )}
 
         {!isArticle && (post.video ? (
-          <VideoPlayer video={post.video} postId={post.id} />
+          <VideoPlayer video={post.video} postId={post.id} minimal />
         ) : (
           <ImageGrid images={normalizeImages(post.images)} />
         ))}

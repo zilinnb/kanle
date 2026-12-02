@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useCallback, useRef, useMemo } from "react";
-import { Play } from "lucide-react";
+import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { Play, Loader2 } from "lucide-react";
 import type { PostVideo } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import { useAutoplayOnVisible } from "@/lib/use-autoplay-on-visible";
@@ -95,9 +95,16 @@ interface VideoPlayerProps {
   video: PostVideo;
   /** 动态 ID，用于解析后回写后端持久化最新视频数据 */
   postId?: string;
+  /**
+   * post：这是动态/文章主视频，重新解析后持久化到 Post.video
+   * source：这是文章正文里的嵌入视频，只按 sourceUrl 刷新，不回写 Post.video
+   */
+  refreshTarget?: "post" | "source";
+  /** 首页动态：无播放器控件，静音自动播放，点击打开预览 */
+  minimal?: boolean;
 }
 
-export default function VideoPlayer({ video, postId }: VideoPlayerProps) {
+export default function VideoPlayer({ video, postId, refreshTarget = "post", minimal = false }: VideoPlayerProps) {
   const [modalOpen, setModalOpen] = useState(false);
   // local state：Modal 解析成功后更新，让卡片信息跟着刷新
   const [videoData, setVideoData] = useState<PostVideo>(video);
@@ -126,13 +133,16 @@ export default function VideoPlayer({ video, postId }: VideoPlayerProps) {
         <ParsedInlineVideo
           video={videoData}
           postId={postId}
+          refreshTarget={refreshTarget}
+          paused={modalOpen}
+          minimal={minimal}
           onOpenModal={() => setModalOpen(true)}
           onRefreshed={handleRefreshed}
         />
         {modalOpen && (
           <VideoPlayerModal
             video={videoData}
-            postId={postId}
+            postId={refreshTarget === "post" ? postId : undefined}
             onClose={() => setModalOpen(false)}
             onRefreshed={handleRefreshed}
           />
@@ -141,16 +151,33 @@ export default function VideoPlayer({ video, postId }: VideoPlayerProps) {
     );
   }
 
-  // ── 上传/直链视频：内联播放（URL 不过期）──
-  return <InlineVideo video={videoData} />;
+  // ── 上传/直链视频：内联播放（URL 不过期），点击可打开预览 ──
+  return (
+    <>
+      <InlineVideo video={videoData} onPreview={() => setModalOpen(true)} minimal={minimal} />
+      {modalOpen && (
+        <VideoPlayerModal
+          video={videoData}
+          postId={postId}
+          allowRefresh={false}
+          onClose={() => setModalOpen(false)}
+        />
+      )}
+    </>
+  );
 }
 
 /** 上传/直链视频的内联播放器（使用 CustomVideoPlayer 统一体验） */
-function InlineVideo({ video }: { video: PostVideo }) {
+function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPreview?: () => void; minimal: boolean }) {
   const directUrl = toAbsoluteUrl(video.url || "");
   const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   useAutoplayOnVisible(containerRef);
+
+  const handlePreview = useCallback(() => {
+    containerRef.current?.querySelector("video")?.pause();
+    onPreview?.();
+  }, [onPreview]);
 
   return (
     <div ref={containerRef} className="mt-2 max-w-[300px]">
@@ -158,7 +185,10 @@ function InlineVideo({ video }: { video: PostVideo }) {
         src={directUrl}
         poster={cover}
         autoPlay={false}
-        className="rounded-lg"
+        onPreview={handlePreview}
+        previewOnClick={!!onPreview}
+        controls={!minimal}
+        className={minimal ? "rounded-lg cursor-pointer" : "rounded-lg"}
       />
       <VideoInfoBar video={video} />
     </div>
@@ -220,24 +250,107 @@ function BilibiliEmbed({ rawSrc, video }: { rawSrc: string; video: PostVideo }) 
 interface ParsedInlineVideoProps {
   video: PostVideo;
   postId?: string;
+  refreshTarget: "post" | "source";
+  paused?: boolean;
+  minimal?: boolean;
   onOpenModal: () => void;
   onRefreshed: (fresh: PostVideo) => void;
 }
 
-function ParsedInlineVideo({ video, postId, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
-  const directUrl = toAbsoluteUrl(video.url || "");
+function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minimal = false, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
+  const rawUrl = toAbsoluteUrl(video.url || "");
+  // 解析出来的抖音/快手 CDN 链接需要走服务端代理，否则浏览器会 403 或黑屏。
+  const directUrl = rawUrl.startsWith("http")
+    ? `${API_URL}/video/proxy?url=${encodeURIComponent(rawUrl)}`
+    : rawUrl;
   const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   const [fallbackToThumbnail, setFallbackToThumbnail] = useState(false);
-  useAutoplayOnVisible(containerRef);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const retriedRef = useRef(false);
+  const lastUrlRef = useRef(video.url || "");
+  const { visible } = useAutoplayOnVisible(containerRef);
 
-  // URL 失效：回退到封面缩略图 + 播放按钮
+  // 打开预览弹窗时暂停卡片里的视频，关闭后如果仍在视口内再恢复（静音）。
+  useEffect(() => {
+    const el = containerRef.current?.querySelector("video");
+    if (!el) return;
+    if (paused) {
+      el.pause();
+    } else if (visible) {
+      el.play().catch(() => {});
+    }
+  }, [paused, visible]);
+
+  // 重新解析拿到新 URL 后，恢复播放器并允许再试一次。
+  useEffect(() => {
+    const nextUrl = video.url || "";
+    if (nextUrl === lastUrlRef.current) return;
+    lastUrlRef.current = nextUrl;
+    retriedRef.current = false;
+    setLoaded(false);
+    setFallbackToThumbnail(false);
+    setRefreshing(false);
+  }, [video.url]);
+
+  // 只有当前 URL 播放失败时才重新解析；URL 可播放时不会重复请求解析接口。
+  const refreshAfterError = useCallback(async () => {
+    if (retriedRef.current) {
+      setFallbackToThumbnail(true);
+      return;
+    }
+    retriedRef.current = true;
+    setRefreshing(true);
+    setFallbackToThumbnail(true);
+    try {
+      let resp: Response | null = null;
+      if (postId && refreshTarget === "post") {
+        resp = await fetch(`${API_URL}/posts/${postId}/refresh-video?skipCache=1`, {
+          method: "POST",
+        });
+      } else if (video.sourceUrl) {
+        resp = await fetch(
+          `${API_URL}/video/refresh?sourceUrl=${encodeURIComponent(video.sourceUrl)}&skipCache=1`
+        );
+      }
+      if (!resp) return;
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.url) {
+        onRefreshed(data as PostVideo);
+        setFallbackToThumbnail(false);
+      }
+    } catch {
+      // 解析失败时保留封面，用户仍可点开弹窗重试
+    } finally {
+      setRefreshing(false);
+    }
+  }, [postId, refreshTarget, video.sourceUrl, onRefreshed]);
+
+  // 没有解析出 URL：自动解析一次，而不是显示一块黑屏。
+  useEffect(() => {
+    if (!directUrl && !retriedRef.current) {
+      void refreshAfterError();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directUrl]);
+
+  // 已有 URL 但 8 秒内既没有报错也没有加载出元数据：视为失效，自动重新解析一次。
+  useEffect(() => {
+    if (!directUrl || !visible || loaded || fallbackToThumbnail || refreshing) return;
+    const timer = setTimeout(() => {
+      if (!retriedRef.current) void refreshAfterError();
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [directUrl, visible, loaded, fallbackToThumbnail, refreshing, refreshAfterError]);
+
   if (fallbackToThumbnail || !directUrl) {
     return (
       <div ref={containerRef} className="mt-2 max-w-[300px] md:max-w-[360px]">
         <button
           type="button"
-          onClick={onOpenModal}
+          onClick={refreshing ? undefined : onOpenModal}
+          disabled={refreshing}
           className="relative block w-full overflow-hidden rounded-lg bg-black select-none"
           style={{ WebkitTouchCallout: "none" }}
         >
@@ -257,9 +370,16 @@ function ParsedInlineVideo({ video, postId, onOpenModal, onRefreshed }: ParsedIn
             </div>
           )}
           <div className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/20">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 backdrop-blur-sm ring-1 ring-white/20 md:h-14 md:w-14">
-              <Play className="h-5 w-5 fill-white text-white ml-0.5 md:h-6 md:w-6" />
-            </div>
+            {refreshing ? (
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-black/50 px-4 py-3 backdrop-blur-sm">
+                <Loader2 className="h-6 w-6 animate-spin text-white/90" />
+                <span className="text-[11px] text-white/80">正在重新解析视频...</span>
+              </div>
+            ) : (
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 backdrop-blur-sm ring-1 ring-white/20 md:h-14 md:w-14">
+                <Play className="h-5 w-5 fill-white text-white ml-0.5 md:h-6 md:w-6" />
+              </div>
+            )}
           </div>
         </button>
         <VideoInfoBar video={video} />
@@ -273,8 +393,12 @@ function ParsedInlineVideo({ video, postId, onOpenModal, onRefreshed }: ParsedIn
         src={directUrl}
         poster={cover}
         autoPlay={false}
-        onError={() => setFallbackToThumbnail(true)}
-        className="rounded-lg"
+        onLoaded={() => setLoaded(true)}
+        onError={refreshAfterError}
+        onPreview={onOpenModal}
+        previewOnClick
+        controls={!minimal}
+        className={minimal ? "rounded-lg cursor-pointer" : "rounded-lg"}
       />
       <VideoInfoBar video={video} />
     </div>

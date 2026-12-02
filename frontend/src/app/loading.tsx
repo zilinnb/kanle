@@ -66,7 +66,7 @@ export default function Loading() {
         <aside className="hidden lg:block lg:fixed lg:top-6 lg:left-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
           <div className="space-y-4">
             {/* 登录卡片骨架 */}
-            <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+            <div className="sidebar-card p-4">
               <div className="flex flex-wrap justify-center gap-2.5">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className={`h-9 w-9 rounded-xl ${BLOCK}`} />
@@ -77,7 +77,7 @@ export default function Loading() {
               </div>
             </div>
             {/* 友链卡片骨架 */}
-            <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+            <div className="sidebar-card p-4">
               <div className={`mb-3 h-4 w-20 rounded ${BLOCK}`} />
               <div className="space-y-2">
                 {Array.from({ length: 4 }).map((_, i) => (
@@ -96,7 +96,7 @@ export default function Loading() {
 
         {/* 桌面左侧 ArticleListSidebar 骨架 */}
         <aside className="hidden lg:block lg:fixed lg:top-6 lg:right-[calc(50%+324px)] lg:w-[220px] xl:w-[260px]">
-          <div className="rounded-2xl bg-wechat-white p-4 shadow-[0_8px_40px_-12px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.4)]">
+          <div className="sidebar-card p-4">
             <div className="mb-3 flex items-center gap-1.5">
               <div className={`h-4 w-4 rounded ${BLOCK}`} />
               <div className={`h-3 w-16 rounded ${BLOCK}`} />

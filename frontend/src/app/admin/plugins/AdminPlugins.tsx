@@ -16,6 +16,7 @@ import {
   FileCode2,
 } from "lucide-react";
 import { apiFetch, getApiUrl, getToken } from "@/lib/api-fetch";
+import { useSiteSettings } from "@/lib/site-settings-store";
 
 interface SiteSettings {
   siteName: string;
@@ -82,7 +83,9 @@ export default function AdminPlugins() {
   const [sources, setSources] = useState<SourceInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<SiteSettings>(SETTINGS_DEFAULTS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [savingMusic, setSavingMusic] = useState(false);
+  const [savingAutoplay, setSavingAutoplay] = useState(false);
   const [musicSaved, setMusicSaved] = useState(false);
 
   // 插件管理 state
@@ -124,6 +127,8 @@ export default function AdminPlugins() {
       }
     } catch {
       // ignore
+    } finally {
+      setSettingsLoaded(true);
     }
   };
 
@@ -150,6 +155,14 @@ export default function AdminPlugins() {
     fetchSettings();
     fetchPlugins();
   }, [router, token]);
+
+  // 旧设置可能指向已经删除的音源（例如「小秋音乐」）。
+  // 插件列表加载完成后，自动选中当前实际可用的第一个音源，避免下拉框显示与实际保存值不一致。
+  useEffect(() => {
+    if (!settingsLoaded || sources.length === 0) return;
+    if (sources.some((s) => s.platform === settings.musicSource)) return;
+    setSettings((prev) => ({ ...prev, musicSource: sources[0].platform }));
+  }, [settingsLoaded, sources, settings.musicSource]);
 
   // 插件操作
   const showPluginError = (msg: string) => {
@@ -276,17 +289,50 @@ export default function AdminPlugins() {
     }
   };
 
-  const handleSaveMusic = async () => {
-    setSavingMusic(true);
-    setMusicSaved(false);
+  const handleToggleAutoplay = async () => {
+    if (savingAutoplay) return;
+    const next = !settings.musicAutoplay;
+    setSettings((prev) => ({ ...prev, musicAutoplay: next }));
+    setSavingAutoplay(true);
     try {
       const res = await apiFetch("/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify({ musicAutoplay: next }),
+      });
+      if (!res.ok) throw new Error("save failed");
+      // 立即同步当前标签页的全局 store，再异步重新拉取完整设置。
+      useSiteSettings.setState({ musicAutoplay: next });
+      // 前台 GlobalMusicManager 订阅了 musicAutoplay，会立即响应，不需要刷新页面。
+      void useSiteSettings.getState().refreshSettings();
+    } catch {
+      setSettings((prev) => ({ ...prev, musicAutoplay: !next }));
+      alert("保存自动播放设置失败，请重试");
+    } finally {
+      setSavingAutoplay(false);
+    }
+  };
+
+  const handleSaveMusic = async () => {    setSavingMusic(true);
+    setMusicSaved(false);
+    try {
+      // 保存前再次兜底：如果当前值仍不是已安装音源，改用第一个可用音源。
+      const sourceForSave = sources.some((s) => s.platform === settings.musicSource)
+        ? settings.musicSource
+        : sources[0]?.platform || settings.musicSource;
+      const payload = { ...settings, musicSource: sourceForSave };
+      if (sourceForSave !== settings.musicSource) {
+        setSettings(payload);
+      }
+      const res = await apiFetch("/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         setMusicSaved(true);
+        // 让前台布局里的 GlobalMusicManager 立即拿到新的 musicAutoplay。
+        void useSiteSettings.getState().refreshSettings();
         setTimeout(() => setMusicSaved(false), 2000);
       } else {
         const data = await res.json().catch(() => ({}));
@@ -616,7 +662,7 @@ export default function AdminPlugins() {
         {/* 自动播放开关 — 与又拍云/邮件配置开关保持统一样式 */}
         <div
           className="mb-5 flex cursor-pointer items-center justify-between rounded-lg border border-adm-border bg-adm-input px-4 py-3"
-          onClick={() => setSettings({ ...settings, musicAutoplay: !settings.musicAutoplay })}
+          onClick={handleToggleAutoplay}
         >
           <div>
             <div className="text-sm font-medium text-adm-text">进入网站自动播放</div>
@@ -628,9 +674,10 @@ export default function AdminPlugins() {
             type="button"
             role="switch"
             aria-checked={settings.musicAutoplay}
+            disabled={savingAutoplay}
             onClick={(e) => {
               e.stopPropagation();
-              setSettings({ ...settings, musicAutoplay: !settings.musicAutoplay });
+              void handleToggleAutoplay();
             }}
             className={`relative h-[22px] w-[40px] shrink-0 rounded-full transition-colors ${
               settings.musicAutoplay ? "bg-green-500" : "bg-black/15 dark:bg-white/20"

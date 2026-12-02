@@ -36,6 +36,10 @@ import type {
 /** 重试间隔（毫秒，与官方一致） */
 const MEDIA_SOURCE_RETRY_INTERVAL = 150;
 
+/** 歌单导入缓存：避免每次页面加载都去外部平台拉取整张歌单 */
+const PLAYLIST_CACHE_TTL = 5 * 60 * 1000;
+const playlistCache = new Map<string, { at: number; tracks: MusicItem[] }>();
+
 /** 把 MusicFree IMusicItem 转为内部 MusicItem（注入 platform） */
 function resetMediaItem(item: any, platform: string): MusicItem {
   if (!item || typeof item !== "object") {
@@ -237,15 +241,50 @@ export function adaptPlugin(plugin: LoadedMusicFreePlugin): MusicSource {
       if (typeof inst.importMusicSheet !== "function") {
         return [];
       }
-      const result = await safeCall(
-        () => inst.importMusicSheet!(String(urlOrId || "")),
-        [],
-        `importMusicSheet(${platform})`
-      );
-      const list: any[] = Array.isArray(result) ? result : [];
-      return list
-        .map((item) => resetMediaItem(item, platform))
-        .filter((m) => m.id);
+
+      const tryImport = async (value: string): Promise<MusicItem[]> => {
+        const result = await safeCall(
+          () => inst.importMusicSheet!(value),
+          [],
+          `importMusicSheet(${platform})`
+        );
+        const list: any[] = Array.isArray(result) ? result : [];
+        return list
+          .map((item) => resetMediaItem(item, platform))
+          .filter((m) => m.id);
+      };
+
+      const raw = String(urlOrId || "").trim();
+      const cacheKey = `${platform}:${raw}`;
+      const cached = playlistCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < PLAYLIST_CACHE_TTL) {
+        return cached.tracks;
+      }
+
+      const direct = await tryImport(raw);
+      if (direct.length > 0) {
+        playlistCache.set(cacheKey, { at: Date.now(), tracks: direct });
+        return direct;
+      }
+
+      // 插件对「纯数字歌单 ID」会先按网易云解析；如果这个 ID 实际是 QQ 音乐歌单，
+      // 网易云会成功返回空数组而不是报错，插件内部的 QQ 回退就不会触发。
+      // 这里显式用两个平台的歌单 URL 再试一次，保证后台只填数字 ID 也能导入。
+      if (/^\d{4,14}$/.test(raw)) {
+        const candidates = [
+          `https://music.163.com/#/playlist?id=${raw}`,
+          `https://y.qq.com/n/ryqq/playlist/${raw}`,
+        ];
+        for (const candidate of candidates) {
+          const tracks = await tryImport(candidate);
+          if (tracks.length > 0) {
+            playlistCache.set(cacheKey, { at: Date.now(), tracks });
+            return tracks;
+          }
+        }
+      }
+
+      return [];
     },
   };
 }

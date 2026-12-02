@@ -238,7 +238,7 @@ export default function ArticleEmbedContent({
   }, []);
 
   // 图片渐显：为 dangerouslySetInnerHTML 渲染的 img 绑定 load 事件
-  // 已缓存（complete）的图片立即显示，未加载的从 opacity-0 渐显到 opacity-100
+  // 已缓存（complete）的图片也先透明，再在下一帧渐显，避免缓存命中时突然出现
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -247,17 +247,28 @@ export default function ArticleEmbedContent({
     );
     const cleanups: (() => void)[] = [];
     imgs.forEach((img) => {
+      img.style.opacity = "0";
+      img.style.transition = "opacity 700ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+      let raf = 0;
+      const show = () => {
+        raf = requestAnimationFrame(() => {
+          img.style.opacity = "1";
+        });
+      };
+
       if (img.complete && img.naturalWidth > 0) {
-        img.style.opacity = "1";
+        show();
         return;
       }
-      img.style.opacity = "0";
-      img.style.transition = "opacity 500ms ease";
-      const onLoad = () => {
-        img.style.opacity = "1";
-      };
-      img.addEventListener("load", onLoad);
-      cleanups.push(() => img.removeEventListener("load", onLoad));
+
+      img.addEventListener("load", show, { once: true });
+      img.addEventListener("error", show, { once: true });
+      cleanups.push(() => {
+        cancelAnimationFrame(raf);
+        img.removeEventListener("load", show);
+        img.removeEventListener("error", show);
+      });
     });
     return () => cleanups.forEach((fn) => fn());
   }, [segments]);
@@ -343,7 +354,7 @@ export default function ArticleEmbedContent({
         }
         if (seg.kind === "video") {
           return (
-            <VideoPlayer key={i} video={seg.payload} postId={postId} />
+            <VideoPlayer key={i} video={seg.payload} postId={postId} refreshTarget="source" />
           );
         }
         if (seg.kind === "douban") {

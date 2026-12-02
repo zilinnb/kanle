@@ -10,7 +10,8 @@ import https from "https";
 import { SiteSetting } from "../models";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { getSource, listSources, normalizePlatform } from "../music-sources";
-import type { MusicItem, Quality } from "../music-sources/types";
+import { getMusicSourceLabel } from "../utils/music-source";
+import type { MusicItem, MusicSource, Quality } from "../music-sources/types";
 
 const router = Router();
 
@@ -149,6 +150,128 @@ interface CacheEntry {
 const mediaCache = new Map<string, CacheEntry>();
 const CACHE_TTL = 30 * 60 * 1000; // 30 分钟
 
+function normalizeSearchText(value: string): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[（(【\[].*?[）)】\]]/g, "")
+    .replace(/[\s\-_/\\|·、,，.。:：;；'"“”‘’!！?？《》<>~`@#$%^&*+=]/g, "");
+}
+
+/** 探测候选音频的 Content-Type；优先选择浏览器普遍支持的 MP3。 */
+function probeAudioType(
+  targetUrl: string,
+  headers: Record<string, string>
+): Promise<string> {
+  return new Promise((resolve) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      resolve("");
+      return;
+    }
+    const mod = parsed.protocol === "https:" ? https : http;
+    const req = mod.request(
+      parsed,
+      { method: "HEAD", headers, timeout: 3000 },
+      (probeRes) => {
+        const ct = String(probeRes.headers["content-type"] || "").toLowerCase();
+        probeRes.resume();
+        resolve(ct);
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      resolve("");
+    });
+    req.on("error", () => resolve(""));
+    req.end();
+  });
+}
+
+function isLikelyPlayableAudio(candidate: MusicItem, contentType: string, resolvedUrl: string): boolean {
+  const title = String(candidate.title || "");
+  if (/酷我音乐|试听|铃声|广告|提示音/.test(title)) return false;
+  const ct = contentType.toLowerCase();
+  if (ct.includes("mpeg") || ct.includes("mp3") || ct.includes("mp4") || ct.includes("ogg") || ct.includes("wav")) {
+    return true;
+  }
+  // 裸 AAC 在部分 Chrome/移动端无法播放，宁可跳过也不要放错误声音
+  if (ct.includes("aac")) return false;
+  const url = String(resolvedUrl || "").toLowerCase();
+  if (url.includes(".mp3") || url.includes(".m4a")) return true;
+  return !url.includes(".aac");
+}
+
+/** 主音源没有版权时，用「歌名 + 歌手」跨平台搜索，并按相似度挑前几个再试流地址。 */
+async function resolveStreamWithFallback(
+  source: MusicSource,
+  item: MusicItem,
+  quality: Quality
+): Promise<{
+  url: string;
+  headers?: Record<string, string>;
+  userAgent?: string;
+  fallback?: { title: string; artist: string; source: string; id: string };
+} | null> {
+  const primary = await source.getStreamUrl(item, quality).catch(() => null);
+  if (primary?.url) return primary;
+
+  const title = String(item.title || "").trim();
+  const artist = String(item.artist || item.singer || "").trim();
+  const keyword = [title, artist].filter(Boolean).join(" ").trim();
+  if (!keyword) return null;
+
+  const wantedTitle = normalizeSearchText(title);
+  const wantedArtist = normalizeSearchText(artist);
+  const score = (candidate: MusicItem) => {
+    const candidateTitle = normalizeSearchText(String(candidate.title || ""));
+    const candidateArtist = normalizeSearchText(String(candidate.artist || ""));
+    let value = 0;
+    if (wantedTitle && candidateTitle === wantedTitle) value += 6;
+    else if (wantedTitle && candidateTitle && (candidateTitle.includes(wantedTitle) || wantedTitle.includes(candidateTitle))) value += 3;
+    if (wantedArtist && candidateArtist && (candidateArtist.includes(wantedArtist) || wantedArtist.includes(candidateArtist))) value += 2;
+    return value;
+  };
+
+  try {
+    const searched = await source.search(keyword, 1, "music");
+    const candidates = (searched.data || [])
+      .filter((candidate) => {
+        if (!candidate?.id || String(candidate.id) === String(item.id)) return false;
+        const candidateTitle = normalizeSearchText(String(candidate.title || ""));
+        if (!candidateTitle) return false;
+        // 必须有标题相似度，避免把「酷我音乐」广告或无关歌曲当兜底
+        return candidateTitle === wantedTitle || (wantedTitle.length >= 2 && (candidateTitle.includes(wantedTitle) || wantedTitle.includes(candidateTitle)));
+      })
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 10);
+
+    for (const candidate of candidates) {
+      const resolved = await source.getStreamUrl(candidate, quality).catch(() => null);
+      if (!resolved?.url) continue;
+      const contentType = await probeAudioType(resolved.url, resolved.headers || {});
+      if (!isLikelyPlayableAudio(candidate, contentType, resolved.url)) {
+        console.log(`[music] 跳过不合适的兜底候选: ${candidate.title || candidate.id} (${contentType || "unknown"})`);
+        continue;
+      }
+      console.log(`[music] 跨平台兜底: ${title || item.id} -> ${candidate.title || candidate.id} (${contentType || "unknown"})`);
+      return {
+        ...resolved,
+        fallback: {
+          title: String(candidate.title || ""),
+          artist: String(candidate.artist || ""),
+          source: String(candidate.source || ""),
+          id: String(candidate.id || ""),
+        },
+      };
+    }
+  } catch (err) {
+    console.error("[music] fallback search error:", err);
+  }
+  return null;
+}
+
 function getMediaCache(platform: string, id: string, quality: string): string | null {
   const key = `${platform}:${id}:${quality}`;
   const entry = mediaCache.get(key);
@@ -200,6 +323,7 @@ router.get("/search", authenticate, async (req: AuthRequest, res: Response) => {
     const data = (result?.data || []).map((m) => ({
       ...m,
       platform: source.code,
+      sourceLabel: getMusicSourceLabel({ ...m, platform: source.code }),
     }));
     res.json({ isEnd: result?.isEnd ?? true, data });
   } catch (err) {
@@ -287,7 +411,8 @@ router.get("/stream", async (req: Request, res: Response) => {
       try {
         const musicItem = buildMusicItem(source.code, id, req.query);
         // MusicFree 插件返回 { url, headers?, userAgent? }（含防盗链请求头）
-        const result = await source.getStreamUrl(musicItem, quality);
+        // 主音源无版权时，自动用 歌名+歌手 跨平台兜底。
+        const result = await resolveStreamWithFallback(source, musicItem, quality);
         if (!result?.url) {
           res.status(404).json({ message: "无法获取播放地址（可能版权受限或未安装音源插件）" });
           return;
@@ -379,7 +504,8 @@ router.get("/", async (_req: Request, res: Response) => {
   try {
     const setting = await ensureSetting();
     const category = setting.musicSource || "wy";
-    const source = getSource(category);
+    // 换音源后旧设置可能还指向已删除的插件；自动回退到当前第一个可用音源。
+    const source = getSource(category) || listSources()[0];
 
     // 无可用音源时回退到自定义 URL
     if (!source) {
@@ -404,7 +530,7 @@ router.get("/", async (_req: Request, res: Response) => {
         if (tracks && tracks.length > 0) {
           const first = tracks[0];
           const playlist = tracks.map((t) => {
-            const extra = extractExtraFields(t);
+            const extra = { ...extractExtraFields(t), title: t.title || "", artist: t.artist || "" };
             return {
               id: String(t.id || ""),
               name: t.title || "音乐",
@@ -416,7 +542,7 @@ router.get("/", async (_req: Request, res: Response) => {
               extra,
             };
           });
-          const firstExtra = extractExtraFields(first);
+          const firstExtra = { ...extractExtraFields(first), title: first.title || "", artist: first.artist || "" };
           res.json({
             name: first.title || "音乐",
             mp3url: toStreamUrl(source.code, String(first.id), firstExtra),
@@ -566,7 +692,7 @@ router.get("/playlist", authenticate, async (req: AuthRequest, res: Response) =>
       return;
     }
 
-    const source = platform ? getSource(platform) : getSource("wy");
+    const source = (platform ? getSource(platform) : null) || listSources()[0];
     if (!source) {
       res.status(404).json({ message: "未找到对应音源" });
       return;

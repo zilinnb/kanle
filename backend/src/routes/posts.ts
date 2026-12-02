@@ -11,6 +11,7 @@ import { checkCommentRate, recordCommentSuccess, resetViolations } from "../midd
 import { blacklistService } from "../services/blacklist-service";
 import { sendCommentNotification } from "../services/email-service";
 import { parseVideoFromUrl, ParseError } from "./video-parse";
+import { getMusicSourceLabel } from "../utils/music-source";
 
 const router = Router();
 
@@ -142,6 +143,12 @@ function formatPost(
     }
     music = { ...music, url: `/api/music/stream?${params.toString()}` };
   }
+
+  // 给前端返回真实平台名（QQ音乐/网易云/酷我/酷狗），而不是聚合插件名「蓝克音乐」。
+  if (music) {
+    music = { ...music, sourceLabel: getMusicSourceLabel(music) };
+  }
+
   let linkCard = post.linkCard;
   if (typeof linkCard === "string") {
     try { linkCard = JSON.parse(linkCard); } catch { linkCard = null; }

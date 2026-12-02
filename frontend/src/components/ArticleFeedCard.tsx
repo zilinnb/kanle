@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Post, formatRelativeTime } from "@/lib/mock-data";
 import { useSiteSettings, getImageUrl } from "@/lib/site-settings-store";
+import LazyImage from "@/components/LazyImage";
 
 interface ArticleFeedCardProps {
   post: Post;
@@ -47,10 +48,10 @@ export default function ArticleFeedCard({ post }: ArticleFeedCardProps) {
         </span>
         {coverUrl && (
           <div className="h-14 w-20 shrink-0 overflow-hidden rounded">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <LazyImage
               src={coverUrl}
               alt={post.title || "封面"}
+              loading="lazy"
               className="h-full w-full object-cover"
             />
           </div>

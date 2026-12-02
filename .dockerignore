@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/dist
+**/logs
+**/public/uploads
+**/.env
+**/.env.*
+!**/.env.example
+deploy/linux/database
+backups
+kanle.sql
+*.zip
+*.tar.gz
+.git

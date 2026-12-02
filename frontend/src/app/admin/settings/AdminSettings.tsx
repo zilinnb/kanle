@@ -26,6 +26,7 @@ import {
   XCircle,
   Loader2,
   BarChart3,
+  Sparkles,
 } from "lucide-react";
 import { uploadImage, cdnUrl } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
@@ -63,6 +64,7 @@ interface SiteSettings {
   laAccessKey: string;
   laSecretKey: string;
   laMaskId: string;
+  deepseekApiKey: string;
 }
 
 const DEFAULTS: SiteSettings = {
@@ -93,6 +95,7 @@ const DEFAULTS: SiteSettings = {
   laAccessKey: "",
   laSecretKey: "",
   laMaskId: "",
+  deepseekApiKey: "",
 };
 
 interface SocialLink {
@@ -454,9 +457,10 @@ export default function AdminSettings() {
     Promise.all([
       apiFetch("/settings").then((res) => res.json()),
       apiFetch("/settings/la-config").then((res) => res.ok ? res.json() : null).catch(() => null),
+      apiFetch("/settings/deepseek-config").then((res) => res.ok ? res.json() : null).catch(() => null),
     ])
-      .then(([data, laConfig]) => {
-        setForm({ ...DEFAULTS, ...data, ...(laConfig || {}) });
+      .then(([data, laConfig, deepseekConfig]) => {
+        setForm({ ...DEFAULTS, ...data, ...(laConfig || {}), ...(deepseekConfig || {}) });
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -966,6 +970,37 @@ export default function AdminSettings() {
             value={form.socialLinks}
             onChange={(socialLinks) => setForm({ ...form, socialLinks })}
           />
+        </div>
+
+        {/* DeepSeek AI section */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Sparkles className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">DeepSeek AI</h3>
+        </div>
+
+        <div className="mb-6">
+          <label className="mb-1 block text-xs font-medium text-adm-text-secondary">
+            API Key
+          </label>
+          <input
+            type="password"
+            value={form.deepseekApiKey}
+            onChange={(e) => setForm({ ...form, deepseekApiKey: e.target.value })}
+            className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+            placeholder="sk-..."
+            autoComplete="new-password"
+          />
+          <p className="mt-1.5 text-xs leading-5 text-adm-text-tertiary">
+            用于文章编辑器的「错别字识别」和「AI 改文」，Key 只保存在后端，不会暴露给前台。
+          </p>
+          <a
+            href="https://platform.deepseek.com/api_keys"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-block text-xs text-adm-text-secondary underline underline-offset-2 hover:text-adm-text"
+          >
+            获取 DeepSeek API Key
+          </a>
         </div>
 
         {/* Close right column + grid wrapper */}

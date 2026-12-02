@@ -33,6 +33,9 @@ router.get("/", async (_req: Request, res: Response) => {
     musicSource: setting.musicSource,
     playlistId: setting.playlistId,
     backgroundImages: setting.backgroundImages,
+    backgroundMode: setting.backgroundMode,
+    backgroundFixed: setting.backgroundFixed,
+    backgroundRandom: setting.backgroundRandom,
     socialLinks: setting.socialLinks,
     postCollapseLength: setting.postCollapseLength,
     fontUrl: setting.fontUrl,
@@ -69,6 +72,9 @@ router.put(
     body("musicSource").optional().trim().isLength({ max: 20 }),
     body("playlistId").optional().trim().isLength({ max: 50 }),
     body("backgroundImages").optional().isString(),
+    body("backgroundMode").optional().isIn(["fixed", "random"]),
+    body("backgroundFixed").optional().trim().isLength({ max: 500 }),
+    body("backgroundRandom").optional().isString(),
     body("socialLinks").optional().isString(),
     body("postCollapseLength").optional().isInt({ min: 0, max: 100000 }),
     body("fontUrl").optional().trim().isLength({ max: 500 }),
@@ -86,6 +92,7 @@ router.put(
     body("laAccessKey").optional().trim().isLength({ max: 255 }),
     body("laSecretKey").optional().trim().isLength({ max: 255 }),
     body("laMaskId").optional().trim().isLength({ max: 100 }),
+    body("deepseekApiKey").optional().trim().isLength({ max: 255 }),
     // Email config
     body("emailNotifyEnabled").optional().isBoolean(),
     body("notifyEmail").optional().trim().isLength({ max: 255 }),
@@ -130,6 +137,9 @@ router.put(
       musicSource: req.body.musicSource ?? setting.musicSource,
       playlistId: req.body.playlistId ?? setting.playlistId,
       backgroundImages: req.body.backgroundImages ?? setting.backgroundImages,
+      backgroundMode: req.body.backgroundMode ?? setting.backgroundMode,
+      backgroundFixed: req.body.backgroundFixed ?? setting.backgroundFixed,
+      backgroundRandom: req.body.backgroundRandom ?? setting.backgroundRandom,
       socialLinks: req.body.socialLinks ?? setting.socialLinks,
       postCollapseLength: req.body.postCollapseLength ?? setting.postCollapseLength,
       fontUrl: req.body.fontUrl ?? setting.fontUrl,
@@ -146,6 +156,7 @@ router.put(
       laAccessKey: req.body.laAccessKey ?? setting.laAccessKey,
       laSecretKey: req.body.laSecretKey ?? setting.laSecretKey,
       laMaskId: req.body.laMaskId ?? setting.laMaskId,
+      deepseekApiKey: req.body.deepseekApiKey ?? setting.deepseekApiKey,
       emailNotifyEnabled: req.body.emailNotifyEnabled ?? setting.emailNotifyEnabled,
       notifyEmail: req.body.notifyEmail ?? setting.notifyEmail,
       smtpHost: req.body.smtpHost ?? setting.smtpHost,
@@ -180,6 +191,9 @@ router.put(
       musicSource: setting.musicSource,
       playlistId: setting.playlistId,
       backgroundImages: setting.backgroundImages,
+    backgroundMode: setting.backgroundMode,
+    backgroundFixed: setting.backgroundFixed,
+    backgroundRandom: setting.backgroundRandom,
       socialLinks: setting.socialLinks,
       postCollapseLength: setting.postCollapseLength,
       fontUrl: setting.fontUrl,
@@ -246,6 +260,14 @@ router.get("/la-config", authenticate, requireAdmin, async (_req: AuthRequest, r
     laAccessKey: setting.laAccessKey,
     laSecretKey: setting.laSecretKey,
     laMaskId: setting.laMaskId,
+  });
+});
+
+// GET /api/settings/deepseek-config - DeepSeek key (admin only)
+router.get("/deepseek-config", authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  const setting = await ensureSetting();
+  res.json({
+    deepseekApiKey: setting.deepseekApiKey || "",
   });
 });
 

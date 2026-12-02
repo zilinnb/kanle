@@ -68,6 +68,24 @@ function toAbsolute(url: string): string {
   return url.startsWith("http") ? url : `${AUDIO_BASE}${url}`;
 }
 
+/**
+ * 兼容历史脏数据：旧版本可能把 location 对象序列化成了 "[object Object]"，
+ * 直接回填到编辑表单再保存会作为字符串提交，后端校验 isObject() 会返回 400。
+ * 合法的 JSON 字符串会尝试解析，无法解析的字符串按“无定位”处理。
+ */
+function normalizePostLocation(value: unknown): PostLocation | null {
+  if (!value) return null;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" ? (parsed as PostLocation) : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === "object" ? (value as PostLocation) : null;
+}
+
 interface TopBarProps {
   coverHeight?: number;
 }
@@ -161,6 +179,7 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   const currentLyricIndex = useMusicPlayer((s) => s.currentLyricIndex);
   const showLyricPanel = useMusicPlayer((s) => s.showLyricPanel);
   const muted = useMusicPlayer((s) => s.muted);
+  const autoplayMuted = useMusicPlayer((s) => s.autoplayMuted);
   const audioError = useMusicPlayer((s) => s.audioError);
   const musicLoaded = useMusicPlayer((s) => s.musicLoaded);
   const activePostMusic = useMusicPlayer((s) => s.activePostMusic);
@@ -169,6 +188,7 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   const clearActivePost = useMusicPlayer((s) => s.clear);
   const setShowLyricPanel = useMusicPlayer((s) => s.setShowLyricPanel);
   const setMuted = useMusicPlayer((s) => s.setMuted);
+  const setAutoplayMuted = useMusicPlayer((s) => s.setAutoplayMuted);
   const switchToTrack = useMusicPlayer((s) => s.switchToTrack);
 
   // Logged-in state
@@ -400,6 +420,14 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   const togglePlay = () => {
     const audio = getGlobalAudio();
     if (!audio || (!musicUrl && !activePostMusic)) return;
+    if (autoplayMuted) {
+      // 自动播放等待首次交互：这一次点击先负责开始播放，不执行暂停。
+      audio.muted = false;
+      setMuted(false);
+      setAutoplayMuted(false);
+      audio.play().catch(() => useMusicPlayer.getState().setAudioError(true));
+      return;
+    }
     const targetUrl = activePostMusic ? activePostMusic.url : musicUrl;
     if (audio.paused) {
       // 强守卫：src 缺失或不匹配目标 URL 时重新加载，避免播放过期歌曲
@@ -414,10 +442,19 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
 
   const toggleMute = () => {
     const audio = getGlobalAudio();
-    if (audio) {
-      audio.muted = !muted;
-      setMuted(!muted);
+    if (!audio) return;
+    // 自动播放被拦截后处于“静音播放”状态：第一次点音量按钮直接开声。
+    if (autoplayMuted) {
+      audio.muted = false;
+      setMuted(false);
+      setAutoplayMuted(false);
+      audio.play().catch(() => {});
+      return;
     }
+    const nextMuted = !muted;
+    audio.muted = nextMuted;
+    setMuted(nextMuted);
+    if (!nextMuted) setAutoplayMuted(false);
   };
 
   const playTrack = (index: number) => {
@@ -521,6 +558,7 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                       ? "bg-black/5 text-gray-700 dark:bg-white/10 dark:text-gray-200"
                       : "bg-white/15 text-white backdrop-blur-sm"
                 }`}
+                title={autoplayMuted ? "浏览器限制了有声自动播放，点击页面任意位置开启声音" : undefined}
               >
                 <button
                   type="button"
@@ -559,7 +597,8 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                   onClick={toggleMute}
                   disabled={(!musicUrl && !activePostMusic) || audioError}
                   className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/10 disabled:opacity-40"
-                  aria-label={muted ? "取消静音" : "静音"}
+                  aria-label={autoplayMuted ? "点击开启声音" : muted ? "取消静音" : "静音"}
+                  title={autoplayMuted ? "浏览器限制了自动播放，点击开启声音" : undefined}
                 >
                   {muted ? (
                     <VolumeX className="h-3 w-3" />
@@ -1114,7 +1153,7 @@ export function PublishModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [location, setLocation] = useState<PostLocation | null>(
-    editPost?.location ?? null
+    normalizePostLocation(editPost?.location)
   );
   const [showLocationPanel, setShowLocationPanel] = useState(false);
   const [music, setMusic] = useState<{
@@ -2492,10 +2531,17 @@ export function PublishModal({
                               <p className="truncate text-sm text-wechat-text dark:text-gray-200">
                                 {item.title}
                               </p>
-                              <p className="truncate text-xs text-wechat-time">
-                                {item.artist}
-                                {item.album ? ` · ${item.album}` : ""}
-                              </p>
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-xs text-wechat-time">
+                                  {item.artist}
+                                  {item.album ? ` · ${item.album}` : ""}
+                                </span>
+                                {item.sourceLabel && (
+                                  <span className="shrink-0 rounded bg-wechat-bubble px-1.5 py-0.5 text-[10px] leading-none text-wechat-text-secondary dark:bg-white/10 dark:text-gray-300">
+                                    {item.sourceLabel}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </button>
                         ))}

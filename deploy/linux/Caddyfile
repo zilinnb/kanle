@@ -1,0 +1,27 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:4000
+	}
+
+	handle /uploads/* {
+		reverse_proxy backend:4000
+	}
+
+	handle /_next/* {
+		reverse_proxy frontend:3003
+	}
+
+	handle /emoji/* {
+		reverse_proxy frontend:3003
+	}
+
+	handle /fonts/* {
+		reverse_proxy frontend:3003
+	}
+
+	handle {
+		reverse_proxy frontend:3003
+	}
+}

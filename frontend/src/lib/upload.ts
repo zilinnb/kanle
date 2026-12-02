@@ -113,3 +113,20 @@ export async function uploadImage(file: File, token: string): Promise<string> {
   // 返回相对路径（/uploads/xxx.jpg），由前端渲染时通过 getImageUrl/cdnUrl 应用 CDN 代理
   return data.url;
 }
+
+/** 上传视频（背景视频等），返回 /uploads/... 相对路径或 CDN 绝对地址。 */
+export async function uploadVideo(file: File, token: string): Promise<string> {
+  const form = new FormData();
+  form.append("video", file);
+  const res = await fetch(`${API_URL}/upload/video`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: "上传失败" }));
+    throw new Error(err.message || "上传失败");
+  }
+  const data = await res.json();
+  return data.url;
+}
