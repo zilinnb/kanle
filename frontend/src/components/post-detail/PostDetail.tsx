@@ -399,7 +399,7 @@ export default function PostDetail({ post }: PostDetailProps) {
         {/* Time + action */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] text-wechat-time md:text-[14px]">
-            <time>{formatDetailTime(post.createdAt)}</time>
+            <time suppressHydrationWarning>{formatDetailTime(post.createdAt)}</time>
             {post.isAd && (
               <span className="rounded-[4px] bg-[#ececec] px-2 py-0.5 text-[11px] font-medium text-[#9a9a9a] dark:bg-white/[0.1]">
                 广告

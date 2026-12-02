@@ -562,7 +562,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
         {/* Time + action */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] text-wechat-time md:text-[14px]">
-            <time>{formatRelativeTime(post.createdAt)}</time>
+            <time suppressHydrationWarning>{formatRelativeTime(post.createdAt)}</time>
             {(() => {
               const src = getPostSourceLabel(post);
               if (!src) return null;
