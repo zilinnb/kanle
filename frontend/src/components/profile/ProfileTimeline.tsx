@@ -226,15 +226,15 @@ export default function ProfileTimeline({
                   <div className="w-[68px] shrink-0 pl-4 pt-2 sm:pl-5 md:pl-6">
                     {idx === 0 &&
                       (group.type === "today" || group.type === "yesterday" ? (
-                        <span className="text-[15px] font-semibold leading-tight text-wechat-text">
+                        <span suppressHydrationWarning className="text-[15px] font-semibold leading-tight text-wechat-text">
                           {group.label}
                         </span>
                       ) : (
                         <div className="flex items-baseline gap-0.5 leading-none">
-                          <span className="text-[19px] font-semibold text-wechat-text">
+                          <span suppressHydrationWarning className="text-[19px] font-semibold text-wechat-text">
                             {group.dayLabel}
                           </span>
-                          <span className="text-[10px] text-wechat-time">
+                          <span suppressHydrationWarning className="text-[10px] text-wechat-time">
                             {group.monthLabel}
                           </span>
                         </div>
