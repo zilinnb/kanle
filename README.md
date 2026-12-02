@@ -46,20 +46,22 @@ kanle 的前端独立部署镜像，用于把 Next.js 前端放到 **腾讯 Edge
 
 > 本项目是动态 Next.js 应用，**不要设置 `output: "export"`**，也不要把输出目录改成 `out`。EdgeOne 的 Next.js 预设会处理 SSR / ISR。
 
+> 如果你在 EdgeOne 里用的是「直接上传 zip / Pages Drop」而不是「导入 Git 仓库」，那只是静态文件托管，不能运行 Next.js SSR，也不会有后端数据。必须新建一个 **Next.js / Makers 项目并导入 Git 仓库**。
+
 ### 2. 配置环境变量
 
-复制 [`.env.example`](.env.example)，在 EdgeOne 项目设置里逐项配置：
+如果 EdgeOne 项目设置里有「环境变量」，逐项添加；**如果找不到环境变量入口**，项目根目录已经带了 [`.env.production`](.env.production)，Next.js 构建时会自动读取：
 
-| 变量 | 说明 | 示例 |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | 浏览器请求后端的完整地址 | `https://admin.kanle.net/api` |
-| `NEXT_PUBLIC_BACKEND_ORIGIN` | 后端域名，用于 `/uploads` 媒体 | `https://admin.kanle.net` |
-| `BACKEND_URL` | SSR / EdgeOne 服务端访问后端 | `https://admin.kanle.net` |
-| `NEXT_PUBLIC_SITE_URL` | 前端最终域名 | `https://kanle.net` |
-| `NEXT_PUBLIC_REVALIDATE_SECRET` | 与后端一致 | 随机字符串 |
-| `REVALIDATE_SECRET` | 与后端一致 | 随机字符串 |
+```dotenv
+NEXT_PUBLIC_API_URL=https://admin.kanle.net/api
+NEXT_PUBLIC_BACKEND_ORIGIN=https://admin.kanle.net
+BACKEND_URL=https://admin.kanle.net
+NEXT_PUBLIC_SITE_URL=https://kanle.net
+```
 
-`NEXT_PUBLIC_*` 变量必须在 **构建时** 配置，修改后要重新部署。
+`.env.production` 里都是公开地址，不包含数据库密码或 JWT。`REVALIDATE_SECRET` 需要与后端一致时，改这个文件或使用 EdgeOne 环境变量即可。
+
+`NEXT_PUBLIC_*` 变量必须在 **构建时** 生效，修改后要重新部署。
 
 ### 3. 后端放行 EdgeOne 域名
 
