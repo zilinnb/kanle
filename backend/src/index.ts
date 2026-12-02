@@ -31,11 +31,23 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+const clientOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
 app.use(
   cors({
     origin:
       process.env.NODE_ENV === "production"
-        ? process.env.CLIENT_URL || "http://localhost:3000"
+        ? (origin, callback) => {
+            // 无 Origin 的请求（SSR、curl、服务端调用）直接放行
+            if (!origin || clientOrigins.includes(origin.replace(/\/$/, ""))) {
+              callback(null, true);
+            } else {
+              callback(null, false);
+            }
+          }
         : true,
     credentials: true,
   })

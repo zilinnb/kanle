@@ -14,6 +14,12 @@ import { AuthRequest } from "../middleware/auth";
 const VISITOR_COOKIE_NAME = "visitorId";
 const VISITOR_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000; // 1 年
 
+// 前后端跨域部署（EdgeOne 前端 + 独立后端）时，浏览器只有在
+// SameSite=None; Secure 下才会在跨域 fetch 中携带 visitorId。
+const CROSS_SITE_COOKIE =
+  process.env.COOKIE_SAME_SITE === "none" ||
+  (process.env.CLIENT_URL || "").split(",").filter(Boolean).length > 1;
+
 export function visitorCookieMiddleware(req: Request, res: Response, next: NextFunction) {
   let visitorId: string | undefined;
 
@@ -24,7 +30,8 @@ export function visitorCookieMiddleware(req: Request, res: Response, next: NextF
     visitorId = uuidv4();
     res.cookie(VISITOR_COOKIE_NAME, visitorId, {
       httpOnly: true,
-      sameSite: "lax",
+      sameSite: CROSS_SITE_COOKIE ? "none" : "lax",
+      secure: CROSS_SITE_COOKIE ? true : undefined,
       maxAge: VISITOR_COOKIE_MAX_AGE,
       path: "/",
     });
