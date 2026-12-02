@@ -122,7 +122,7 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
           window.location.hostname.endsWith(".kanle.net"))
           ? "https://admin.kanle.net/api"
           : API_URL;
-      const res = await fetch(`${effectiveApiUrl}/settings`, { cache: "no-store" });
+      const res = await fetch(`${effectiveApiUrl}/settings?_=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
       let bgImages: string[] = [];
       if (Array.isArray(data.backgroundImages)) {

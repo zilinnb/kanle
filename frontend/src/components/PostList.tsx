@@ -54,7 +54,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
   // 否则后端走 cookie visitorId 维度，但该维度点赞已被 migrateLikesToUserId 升级，导致 meLiked 错误。
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -91,7 +91,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
       try {
         const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
         const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
-        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}${emailQ}`, {
+        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`, {
           cache: "no-store",
           credentials: "include",
           headers: authFetchHeaders(),
