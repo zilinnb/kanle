@@ -46,7 +46,9 @@ function wrapCoverUrl(cover: string): string {
   try {
     const parsed = new URL(cover);
     if (!ALLOWED_HOSTS.some((h) => parsed.hostname === h)) return cover;
-    return `/api/douban/proxy?url=${encodeURIComponent(cover)}`;
+    // 前后端分离部署时返回绝对代理地址，避免浏览器把 /api/... 解析到前端域名。
+    const apiOrigin = (process.env.PUBLIC_API_ORIGIN || "").replace(/\/$/, "");
+    return `${apiOrigin}/api/douban/proxy?url=${encodeURIComponent(cover)}`;
   } catch {
     return cover;
   }
@@ -104,6 +106,7 @@ router.get("/proxy", async (req: Request, res: Response) => {
   }
 
   const { cachePath, ext } = getCachePath(targetUrl);
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 
   // 命中磁盘缓存 → 直接返回
   if (fs.existsSync(cachePath) && fs.statSync(cachePath).size > 0) {

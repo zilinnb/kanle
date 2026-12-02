@@ -28,13 +28,16 @@ export function visitorCookieMiddleware(req: Request, res: Response, next: NextF
     visitorId = raw.trim();
   } else {
     visitorId = uuidv4();
-    res.cookie(VISITOR_COOKIE_NAME, visitorId, {
-      httpOnly: true,
-      sameSite: CROSS_SITE_COOKIE ? "none" : "lax",
-      secure: CROSS_SITE_COOKIE ? true : undefined,
-      maxAge: VISITOR_COOKIE_MAX_AGE,
-      path: "/",
-    });
+    // 公开可缓存的 GET 接口不写 Set-Cookie，否则 CDN 会跳过缓存。
+    if (!(res as any).locals?.publicCache) {
+      res.cookie(VISITOR_COOKIE_NAME, visitorId, {
+        httpOnly: true,
+        sameSite: CROSS_SITE_COOKIE ? "none" : "lax",
+        secure: CROSS_SITE_COOKIE ? true : undefined,
+        maxAge: VISITOR_COOKIE_MAX_AGE,
+        path: "/",
+      });
+    }
   }
 
   (req as AuthRequest).visitorId = visitorId;

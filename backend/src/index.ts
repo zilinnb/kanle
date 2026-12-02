@@ -55,6 +55,20 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+// 公开 GET 接口允许 CDN / 浏览器短缓存。不要缓存需要登录或带 visitorId 的接口。
+const publicCachePaths = new Set(["/api/settings", "/api/ads", "/api/douban"]);
+app.use((req, res, next) => {
+  if (req.method === "GET" && !req.headers.authorization && publicCachePaths.has(req.path)) {
+    res.locals.publicCache = true;
+    res.setHeader(
+      "Cache-Control",
+      "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+    );
+  }
+  next();
+});
+
 app.use(visitorCookieMiddleware);
 app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
 
