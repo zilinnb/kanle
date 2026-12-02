@@ -9,7 +9,7 @@ const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\
 
 function withBackendOrigin(url: string): string {
   if (!url) return url;
-  if (BACKEND_ORIGIN && url.startsWith("/uploads/")) {
+  if (BACKEND_ORIGIN && (url.startsWith("/uploads/") || url.startsWith("/api/"))) {
     return `${BACKEND_ORIGIN}${url}`;
   }
   return url;
