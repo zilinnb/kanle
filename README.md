@@ -93,13 +93,13 @@ pm2 restart kanle-backend --update-env
 
 ```text
 kanle.net          → EdgeOne 前端
-admin.kanle.net    → 服务器后端（A 记录 175.178.109.65）
+admin.kanle.net    → 服务器后端（A 记录 服务器公网IP）
 ```
 
 在 DNSPod / 域名服务商添加：
 
 ```text
-admin.kanle.net    A      175.178.109.65
+admin.kanle.net    A      服务器公网IP
 kanle.net          CNAME  使用 EdgeOne 控制台给出的 CNAME 目标
 ```
 
