@@ -214,17 +214,17 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
           {/* Right: music player */}
           <div className="flex min-w-0 items-center gap-1.5">
             {(!musicLoaded && !activePostMusic) || switching ? (
-              <div className={`flex h-8 items-center gap-1 rounded-full border border-black/[0.04] pl-1 pr-2.5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.18)] ${darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
+              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 ${darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
                 <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-current/25" />
                 <div className="h-2.5 w-14 animate-pulse rounded-full bg-current/25" />
               </div>
             ) : (
-              <div className={`flex h-8 items-center gap-1 rounded-full border border-black/[0.04] pl-1 pr-2.5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.18)] transition-all duration-200 ${!musicUrl && !activePostMusic ? "opacity-50" : darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
+              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 transition-all duration-200 ${!musicUrl && !activePostMusic ? "opacity-50" : darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
                 <button
                   type="button"
                   onClick={togglePlay}
                   disabled={!musicUrl && !activePostMusic}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:bg-black/[0.08] hover:shadow-sm active:scale-95 disabled:cursor-not-allowed dark:hover:bg-white/10"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/10 disabled:cursor-not-allowed"
                   aria-label={isPlaying ? "暂停" : "播放"}
                 >
                   {isPlaying ? <Pause className="h-3.5 w-3.5" fill="currentColor" /> : <Play className="h-3.5 w-3.5" fill="currentColor" />}
@@ -244,17 +244,17 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
                   type="button"
                   onClick={toggleMute}
                   disabled={(!musicUrl && !activePostMusic) || audioError}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:bg-black/[0.08] active:scale-95 disabled:opacity-40 dark:hover:bg-white/10"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/10 disabled:opacity-40"
                   aria-label={muted ? "取消静音" : "静音"}
                 >
                   {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
                 </button>
                 {!activePostMusic && playlist.length > 1 && (
                   <>
-                    <button type="button" onClick={playPrev} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:bg-black/[0.08] active:scale-95 dark:hover:bg-white/10" aria-label="上一首">
+                    <button type="button" onClick={playPrev} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/10" aria-label="上一首">
                       <SkipBack className="h-3 w-3" fill="currentColor" />
                     </button>
-                    <button type="button" onClick={playNext} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:bg-black/[0.08] active:scale-95 dark:hover:bg-white/10" aria-label="下一首">
+                    <button type="button" onClick={playNext} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/10" aria-label="下一首">
                       <SkipForward className="h-3 w-3" fill="currentColor" />
                     </button>
                   </>
