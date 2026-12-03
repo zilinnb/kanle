@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { List, Sparkles } from "lucide-react";
 import { useDockReveal } from "@/lib/use-dock-reveal";
+import { useSiteSettings } from "@/lib/site-settings-store";
 
 interface Heading {
   id: string;
@@ -11,7 +12,8 @@ interface Heading {
   element: HTMLElement;
 }
 
-export default function ArticleTOC({ minimal = false, summary = "" }: { minimal?: boolean; summary?: string }) {
+export default function ArticleTOC({ summary = "" }: { minimal?: boolean; summary?: string }) {
+  const minimal = useSiteSettings((s) => s.minimalMode);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeId, setActiveId] = useState<string>("");
   const [open, setOpen] = useState(false);
