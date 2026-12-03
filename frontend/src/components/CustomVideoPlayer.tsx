@@ -472,11 +472,11 @@ export default function CustomVideoPlayer({
       />
 
       {/* 加载/缓冲：从画面中心缓慢扩散的微弱涟漪，不显示圆点、进度条或文字 */}
-      {(!ready || buffering) && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="kanle-video-breathe absolute inset-0" />
-        </div>
-      )}
+      <div
+        className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${
+          !ready || buffering ? "kanle-video-breathe" : "opacity-0"
+        }`}
+      />
 
       {/* 中央播放按钮（暂停时） */}
       {controls && !playing && !buffering && ready && (
