@@ -182,6 +182,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const parallax = isDesktop ? Math.min(scrollY * 0.3, MAX_PARALLAX) : 0;
   const activeCover = visibleIdx >= 0 ? allCovers[visibleIdx] || "" : "";
   const activeIsVideo = isVideoUrl(activeCover);
+  const playbackCover = getVideoPlaybackUrl(activeCover, videoProxyMode, videoProxyUrl);
   const posterCover = allCovers.find((src) => !isVideoUrl(src)) || "";
 
   const handleCoverSoundToggle = () => {
@@ -206,9 +207,9 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     const video = coverVideoRef.current;
     if (!video || !activeCover || !activeIsVideo) return;
     video.setAttribute("referrerpolicy", "no-referrer");
-    video.src = activeCover;
+    video.src = playbackCover;
     video.load();
-  }, [activeCover, activeIsVideo]);
+  }, [activeCover, activeIsVideo, playbackCover]);
 
   return (
     <header className="w-full" data-cover-header>
