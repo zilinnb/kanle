@@ -187,6 +187,22 @@ async function bootstrap() {
       console.warn("Migration check for video proxy columns skipped:", (e as Error).message);
     }
 
+    // Migration: backgroundFixed 从 VARCHAR(500) 扩成 TEXT。
+    // 抖音解析直链带大量签名参数，超过 500 会导致后台保存 400。
+    try {
+      const [bgCols] = await sequelize.query(
+        "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'site_settings' AND COLUMN_NAME = 'background_fixed'"
+      );
+      const dataType = Array.isArray(bgCols) && bgCols[0] ? String((bgCols[0] as any).DATA_TYPE || "") : "";
+      if (dataType && dataType.toLowerCase() !== "text") {
+        await sequelize.query("ALTER TABLE `site_settings` MODIFY COLUMN `background_fixed` TEXT NULL");
+        console.log("Migration: background_fixed changed to TEXT.");
+      }
+      await sequelize.query("UPDATE `site_settings` SET `background_fixed` = '' WHERE `background_fixed` IS NULL");
+    } catch (e) {
+      console.warn("Migration backgroundFixed to TEXT skipped:", (e as Error).message);
+    }
+
     // Migration: ensure analyticsCode column exists
     // MySQL does not allow DEFAULT on TEXT/BLOB columns, so add without DEFAULT.
     // Sequelize model still supplies defaultValue("") at the ORM layer for inserts.
