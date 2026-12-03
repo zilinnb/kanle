@@ -78,7 +78,7 @@ router.put(
     body("playlistId").optional().trim().isLength({ max: 50 }),
     body("backgroundImages").optional().isString(),
     body("backgroundMode").optional().isIn(["fixed", "random"]),
-    body("backgroundFixed").optional().trim().isLength({ max: 500 }),
+    body("backgroundFixed").optional().trim().isLength({ max: 5000 }),
     body("backgroundRandom").optional().isString(),
     body("socialLinks").optional().isString(),
     body("postCollapseLength").optional().isInt({ min: 0, max: 100000 }),
