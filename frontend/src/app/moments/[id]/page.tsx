@@ -99,7 +99,7 @@ export default async function PostDetailPage({
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:left-1/2 md:top-6 md:z-10 md:h-[calc(100vh-48px)] md:w-[600px] md:-translate-x-1/2 md:overflow-y-auto md:overflow-x-hidden md:rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="md:fixed md:left-[calc(50%-300px)] md:top-6 md:z-10 md:h-[calc(100vh-48px)] md:w-[600px] md:overflow-y-auto md:overflow-x-hidden md:rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {/* TopBar — 详情页无 CoverHeader，始终不透明 */}
           <div className="w-full bg-wechat-white">

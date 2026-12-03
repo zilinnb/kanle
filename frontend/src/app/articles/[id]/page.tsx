@@ -68,7 +68,7 @@ export default async function ArticleDetailPage({
       <div className="md:pt-6">
         <div
           id="scroll-root"
-          className="md:fixed md:left-1/2 md:top-6 md:z-10 md:h-[calc(100vh-84px)] md:w-[600px] md:-translate-x-1/2 md:overflow-y-auto md:overflow-x-hidden md:rounded-t-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="md:fixed md:left-[calc(50%-300px)] md:top-6 md:z-10 md:h-[calc(100vh-84px)] md:w-[600px] md:overflow-y-auto md:overflow-x-hidden md:rounded-t-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-full bg-wechat-white">
           <ProfileTopBar surfaceColor="white" initialBgAlpha={1} />
