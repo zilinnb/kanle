@@ -501,9 +501,9 @@ export default function AdminSettings() {
       return;
     }
     Promise.all([
-      apiFetch("/settings").then((res) => res.json()),
-      apiFetch("/settings/la-config").then((res) => res.ok ? res.json() : null).catch(() => null),
-      apiFetch("/settings/deepseek-config").then((res) => res.ok ? res.json() : null).catch(() => null),
+      apiFetch(`/settings?_=${Date.now()}`, { cache: "no-store" }).then((res) => res.json()),
+      apiFetch("/settings/la-config", { cache: "no-store" }).then((res) => res.ok ? res.json() : null).catch(() => null),
+      apiFetch("/settings/deepseek-config", { cache: "no-store" }).then((res) => res.ok ? res.json() : null).catch(() => null),
     ])
       .then(([data, laConfig, deepseekConfig]) => {
         setForm({ ...DEFAULTS, ...data, seasonBackgrounds: parseSeasonBackgrounds(data.seasonBackgrounds), ...(laConfig || {}), ...(deepseekConfig || {}) });

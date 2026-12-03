@@ -445,9 +445,10 @@ export default function AdminUsers() {
       return;
     }
 
+    // 后台资料/背景必须绕过浏览器和 CDN 缓存，否则删掉后刷新会读到旧设置。
     Promise.all([
-      apiFetch("/admin/users").then((res) => res.json()),
-      fetch(`${getApiUrl()}/settings`, { cache: "no-store" }).then((res) => res.json()),
+      apiFetch(`/admin/users?_=${Date.now()}`, { cache: "no-store" }).then((res) => res.json()),
+      fetch(`${getApiUrl()}/settings?_=${Date.now()}`, { cache: "no-store" }).then((res) => res.json()),
     ])
       .then(([data, settings]: [User[], any]) => {
         if (Array.isArray(data)) {
