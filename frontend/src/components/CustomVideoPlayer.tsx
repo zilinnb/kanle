@@ -456,8 +456,14 @@ export default function CustomVideoPlayer({
           if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
         }}
         onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
-        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => {
+          setBuffering(false);
+          onLoaded?.();
+        }}
+        onCanPlay={() => {
+          setBuffering(false);
+          onLoaded?.();
+        }}
         onEnded={() => {
           const v = videoRef.current;
           if (v) {
