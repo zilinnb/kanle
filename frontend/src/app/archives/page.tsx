@@ -13,7 +13,6 @@ import ProfileFadeIn from "@/components/profile/ProfileFadeIn";
 import ProfileScrollRestoration from "@/components/profile/ProfileScrollRestoration";
 import { owner as fallbackOwner, User } from "@/lib/mock-data";
 import { getApiUrl } from "@/lib/api-fetch";
-import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
@@ -98,7 +97,6 @@ export default async function ProfilePage() {
   const [postsData, settings] = await Promise.all([
     getOwnerPosts(owner.id),
     getSettings(),
-    getMinimalMode(),
   ]);
   const coverUrls = getCoverList(settings, owner.cover);
 

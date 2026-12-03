@@ -2603,3 +2603,18 @@ body:has(.kanle-dock-panel.is-all) #misc {
     linear-gradient(180deg, rgba(2, 6, 23, 0.5) 0%, rgba(15, 23, 42, 0.22) 45%, transparent 75%),
     radial-gradient(ellipse at 82% 8%, rgba(191, 219, 254, 0.16), transparent 40%);
 }
+/* 文章/动态详情：只裁顶部圆角，底部与操作栏拼接，避免滚动时顶部变直角 */
+@media (min-width: 768px) {
+  #scroll-root.article-scroll-mask {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='1000'%3E%3Cpath d='M0 16 Q0 0 16 0 H584 Q600 0 600 16 V1000 H0 Z' fill='white'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='1000'%3E%3Cpath d='M0 16 Q0 0 16 0 H584 Q600 0 600 16 V1000 H0 Z' fill='white'/%3E%3C/svg%3E");
+    -webkit-mask-size: 600px 100%;
+    mask-size: 600px 100%;
+    -webkit-mask-position: center top;
+    mask-position: center top;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-mode: alpha;
+    mask-mode: alpha;
+  }
+}
