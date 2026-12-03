@@ -178,6 +178,15 @@ async function bootstrap() {
       console.warn("Migration check for cdnProxyUrl skipped:", (e as Error).message);
     }
 
+    // Migration: video proxy mode (local / custom / direct)
+    try {
+      await ensureColumn("site_settings", "videoProxyMode", "VARCHAR(20) NOT NULL DEFAULT 'local'");
+      await ensureColumn("site_settings", "videoProxyUrl", "TEXT NULL");
+      await sequelize.query("UPDATE `site_settings` SET `videoProxyUrl` = '' WHERE `videoProxyUrl` IS NULL");
+    } catch (e) {
+      console.warn("Migration check for video proxy columns skipped:", (e as Error).message);
+    }
+
     // Migration: ensure analyticsCode column exists
     // MySQL does not allow DEFAULT on TEXT/BLOB columns, so add without DEFAULT.
     // Sequelize model still supplies defaultValue("") at the ORM layer for inserts.

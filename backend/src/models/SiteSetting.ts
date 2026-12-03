@@ -63,6 +63,10 @@ interface SiteSettingAttributes {
   musicAutoplay: boolean;
   /** 图片 CDN 代理地址（为空则用原图）。格式：https://cdn.example.com/src= （直接拼接原图地址） */
   cdnProxyUrl: string;
+  /** 视频播放代理模式：direct=直链，local=本站代理，custom=第三方代理 */
+  videoProxyMode: string;
+  /** 第三方视频代理地址，支持以 ?url= 或 {url} 结尾 */
+  videoProxyUrl: string;
   /** 网站统计代码（如 51.la、百度统计等），注入到 </head> 之前 */
   analyticsCode: string;
   /** 51.la OpenAPI 用户标识码（accessKey），用于仪表盘展示统计数据 */
@@ -101,7 +105,7 @@ interface SiteSettingAttributes {
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "aiSkills" | "seasonBackgrounds"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "aiSkills" | "seasonBackgrounds"
 > {}
 
 class SiteSetting
@@ -158,6 +162,8 @@ class SiteSetting
   declare bannedWords: string | null;
   declare musicAutoplay: boolean;
   declare cdnProxyUrl: string;
+  declare videoProxyMode: string;
+  declare videoProxyUrl: string;
   declare analyticsCode: string;
   declare laAccessKey: string;
   declare laSecretKey: string;
@@ -434,6 +440,18 @@ SiteSetting.init(
       allowNull: false,
       defaultValue: "",
       field: "cdnProxyUrl",
+    },
+    videoProxyMode: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: "local",
+      field: "videoProxyMode",
+    },
+    videoProxyUrl: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      defaultValue: "",
+      field: "videoProxyUrl",
     },
     analyticsCode: {
       type: DataTypes.TEXT,

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { body, validationResult } from "express-validator";
 import { SiteSetting, User } from "../models";
+import { triggerRevalidate } from "../utils/revalidate";
 import { authenticate, requireAdmin, AuthRequest } from "../middleware/auth";
 import { sendTestEmail } from "../services/email-service";
 
@@ -49,6 +50,8 @@ router.get("/", async (_req: Request, res: Response) => {
     doubanId: setting.doubanId,
     musicAutoplay: setting.musicAutoplay,
     cdnProxyUrl: setting.cdnProxyUrl,
+    videoProxyMode: setting.videoProxyMode || "local",
+    videoProxyUrl: setting.videoProxyUrl || "",
     analyticsCode: setting.analyticsCode,
     seasonBackgrounds: setting.seasonBackgrounds || "{}",
     defaultCover: admin?.cover || "",
@@ -90,6 +93,8 @@ router.put(
     body("doubanId").optional().trim().isLength({ max: 100 }),
     body("musicAutoplay").optional().isBoolean(),
     body("cdnProxyUrl").optional().trim().isLength({ max: 500 }),
+    body("videoProxyMode").optional().isIn(["direct", "local", "custom"]),
+    body("videoProxyUrl").optional().trim().isLength({ max: 500 }),
     body("analyticsCode").optional().isString(),
     body("seasonBackgrounds").optional().isString(),
     // 51.la OpenAPI config
@@ -167,6 +172,8 @@ router.put(
       doubanId: req.body.doubanId ?? setting.doubanId,
       musicAutoplay: req.body.musicAutoplay ?? setting.musicAutoplay,
       cdnProxyUrl: req.body.cdnProxyUrl ?? setting.cdnProxyUrl,
+      videoProxyMode: req.body.videoProxyMode ?? setting.videoProxyMode,
+      videoProxyUrl: req.body.videoProxyUrl ?? setting.videoProxyUrl,
       analyticsCode: req.body.analyticsCode ?? setting.analyticsCode,
       seasonBackgrounds: req.body.seasonBackgrounds ?? setting.seasonBackgrounds,
       laAccessKey: req.body.laAccessKey ?? setting.laAccessKey,
@@ -203,6 +210,9 @@ router.put(
       amapSecurityJsCode: req.body.amapSecurityJsCode ?? setting.amapSecurityJsCode,
     });
 
+    // 设置变更后立即清除前端 ISR 缓存
+    void triggerRevalidate();
+
     res.json({
       siteName: setting.siteName,
       description: setting.description,
@@ -233,6 +243,8 @@ router.put(
       doubanId: setting.doubanId,
       musicAutoplay: setting.musicAutoplay,
       cdnProxyUrl: setting.cdnProxyUrl,
+      videoProxyMode: setting.videoProxyMode || "local",
+      videoProxyUrl: setting.videoProxyUrl || "",
       analyticsCode: setting.analyticsCode,
       seasonBackgrounds: setting.seasonBackgrounds || "{}",
       laAccessKey: setting.laAccessKey,
