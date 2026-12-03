@@ -71,10 +71,10 @@ export default async function ArticleDetailPage({
           id="scroll-root"
           className="center-scroll-mask md:fixed md:inset-x-0 md:top-6 md:z-10 md:h-[calc(100vh-84px)] md:overflow-y-auto md:overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <div className="md:mx-auto md:w-[600px] md:rounded-2xl md:bg-wechat-white">
+          <div className="md:mx-auto md:w-[600px] md:overflow-hidden md:rounded-2xl md:bg-wechat-white">
           <ProfileTopBar surfaceColor="white" initialBgAlpha={1} />
 
-          <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-24 pt-12 md:min-h-[calc(100vh-84px)] md:pb-12">
+          <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-24 pt-12 md:min-h-[calc(100vh-84px)] md:rounded-b-2xl md:pb-12">
             <ProfileFadeIn>
               <div className="flex-1">
                 <ArticleReader post={post} />
