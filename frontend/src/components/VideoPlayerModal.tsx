@@ -297,6 +297,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
                 poster={cover}
                 autoPlay
                 onError={handleVideoError}
+                onStalled={handleVideoError}
                 onLoaded={() => setPhase("play")}
                 className="rounded-xl"
               />
