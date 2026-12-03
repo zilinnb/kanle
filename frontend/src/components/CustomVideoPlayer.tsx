@@ -255,13 +255,21 @@ export default function CustomVideoPlayer({
     return ratio * duration;
   }, [duration]);
 
+  const wasPlayingBeforeSeekRef = useRef(false);
+
   const handleProgressPointerDown = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
     seekingRef.current = true;
     setSeeking(true);
+    const v = videoRef.current;
+    if (v) {
+      // 拖动期间先暂停，避免播放头一边前进一边被拖动，松手后按目标位置继续。
+      wasPlayingBeforeSeekRef.current = !v.paused;
+      v.pause();
+    }
     const t = getTimeFromPointer(e.clientX);
-    if (videoRef.current) videoRef.current.currentTime = t;
+    if (v) v.currentTime = t;
     setCurrentTime(t);
   }, [getTimeFromPointer]);
 
@@ -287,11 +295,22 @@ export default function CustomVideoPlayer({
     } catch {
       // 忽略
     }
+    const v = videoRef.current;
+    if (v) {
+      // 以最终指针位置为准，避免拖动过程中的 seek 被后续 timeupdate 覆盖。
+      const finalTime = getTimeFromPointer(e.clientX);
+      v.currentTime = Math.min(Math.max(finalTime, 0), v.duration || finalTime);
+      setCurrentTime(v.currentTime);
+      if (wasPlayingBeforeSeekRef.current) {
+        v.play().catch(() => setPlaying(false));
+      }
+    }
     seekingRef.current = false;
+    wasPlayingBeforeSeekRef.current = false;
     setSeeking(false);
     setHoverProgress(null);
     showControls();
-  }, [showControls]);
+  }, [getTimeFromPointer, showControls]);
 
   const handleProgressPointerLeave = useCallback(() => {
     if (!seekingRef.current) setHoverProgress(null);
@@ -465,6 +484,7 @@ export default function CustomVideoPlayer({
           onLoaded?.();
         }}
         onEnded={() => {
+          if (seekingRef.current) return;
           const v = videoRef.current;
           if (v) {
             v.currentTime = 0;
