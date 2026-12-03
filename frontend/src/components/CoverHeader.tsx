@@ -284,7 +284,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               fill
               priority
               onLoad={() => setMediaLoaded(true)}
-              onError={handleCoverVideoError}
+              onError={() => setMediaLoaded(true)}
               className={`object-cover transition-opacity duration-700 ease-out ${
                 mediaLoaded ? "opacity-100" : "opacity-0"
               }`}
@@ -297,6 +297,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               unoptimized={isCdnUrl(activeCover)}
             />
           ))}
+
+          {/* 背景视频加载：全黑呼吸，首帧就绪后缓慢露出 */}
+          {activeIsVideo && (
+            <div
+              className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${
+                mediaLoaded ? "opacity-0" : "kanle-video-breathe"
+              }`}
+            />
+          )}
 
           {/* Bottom gradient for nickname readability */}
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
