@@ -470,9 +470,17 @@ export default function AdminUsers() {
         const cover = data?.[0]?.cover;
         if (legacy.length === 0 && cover) legacy = [cover];
 
+        // 空数组/空字符串是用户主动删除后的有效状态，不能再用旧数据回填，
+        // 否则删掉背景后刷新又会从 backgroundRandom/cover 里冒出来。
+        const hasRandomField =
+          !!settings && Object.prototype.hasOwnProperty.call(settings, "backgroundRandom");
+        const hasFixedField =
+          !!settings && Object.prototype.hasOwnProperty.call(settings, "backgroundFixed");
         const randomList = parseList(settings?.backgroundRandom);
-        const finalRandom = randomList.length > 0 ? randomList : legacy;
-        const fixed = String(settings?.backgroundFixed || finalRandom[0] || legacy[0] || cover || "");
+        const finalRandom = hasRandomField ? randomList : legacy;
+        const fixed = hasFixedField
+          ? String(settings?.backgroundFixed ?? "")
+          : String(finalRandom[0] || legacy[0] || cover || "");
         const mode = settings?.backgroundMode === "fixed" ? "fixed" : "random";
         setBackgroundMode(mode);
         setBackgroundFixed(fixed);

@@ -67,7 +67,8 @@ function getCoverList(settings: any, fallback: string): string[] {
 
   if (settings?.backgroundMode === "fixed") {
     const fixed = String(settings?.backgroundFixed || "").trim();
-    if (fixed) return [fixed];
+    // 固定模式下已被用户删除时，不能回退到随机列表，否则删掉的图会重新出现。
+    return fixed ? [fixed] : [fallback];
   }
 
   const random = parseList(settings?.backgroundRandom);
