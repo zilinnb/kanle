@@ -149,7 +149,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
           autoRetriedRef.current = true;
           setRefreshKey((k) => k + 1);
         }
-      }, 10000);
+      }, 30000);
     } else {
       if (loadTimeoutRef.current) {
         clearTimeout(loadTimeoutRef.current);
@@ -290,7 +290,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
           )}
 
           {/* CustomVideoPlayer：load 阶段开始渲染，play 阶段淡入可见 */}
-          {(phase === "load" || phase === "play") && (
+          {(phase === "fetch" || phase === "load" || phase === "play") && (
             <div className="relative w-full transition-opacity duration-300">
               <CustomVideoPlayer
                 src={videoSrc}
