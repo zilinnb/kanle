@@ -382,6 +382,22 @@ export default function CustomVideoPlayer({
     onError?.();
   };
 
+  // 先把 referrerpolicy 设好，再给 video.src 赋值。
+  // 直接写在 JSX 的 src 后面会让浏览器先用 kanle.net 作为 Referer 发请求，
+  // 抖音 CDN 会直接 403，之后再改 referrerpolicy 已经来不及。
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    if (!src) {
+      video.removeAttribute("src");
+      video.load();
+      return;
+    }
+    video.src = src;
+    video.load();
+  }, [src]);
+
   // ── 播放进度比例（用于渲染）──
   const playedRatio = useMemo(() => {
     if (!duration) return 0;
@@ -414,9 +430,7 @@ export default function CustomVideoPlayer({
       {/* 视频元素 */}
       <video
         ref={videoRef}
-        src={src}
         poster={poster}
-        {...({ referrerPolicy: "no-referrer" } as any)}
         autoPlay={autoPlay}
         loop
         playsInline

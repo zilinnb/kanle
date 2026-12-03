@@ -199,6 +199,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     }
   };
 
+  // 背景视频同样必须先设置 referrerpolicy，再赋值 src，否则首帧请求会带 kanle.net Referer。
+  useEffect(() => {
+    const video = coverVideoRef.current;
+    if (!video || !activeCover || !activeIsVideo) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    video.src = activeCover;
+    video.load();
+  }, [activeCover, activeIsVideo]);
+
   return (
     <header className="w-full" data-cover-header>
       {/* Cover image container is the positioning boundary */}
@@ -210,9 +219,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
             <video
               ref={coverVideoRef}
               key={activeCover}
-              src={activeCover}
               poster={posterCover || undefined}
-              {...({ referrerPolicy: "no-referrer" } as any)}
               autoPlay
               muted={videoMuted}
               loop

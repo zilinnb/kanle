@@ -160,6 +160,19 @@ function isVideoAsset(url: string): boolean {
   );
 }
 
+/** 先设置 referrerpolicy 再挂 src，避免抖音 CDN 收到带站点 Referer 的首个请求。 */
+function VideoPreview({ src, className }: { src: string; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    video.src = src;
+    video.load();
+  }, [src]);
+  return <video ref={ref} muted loop playsInline autoPlay className={className} />;
+}
+
 function BackgroundImagesEditor({
   images,
   onChange,
@@ -258,13 +271,8 @@ function BackgroundImagesEditor({
               className="group relative aspect-video overflow-hidden rounded-lg border border-adm-border bg-adm-input"
             >
               {isVideoAsset(url) ? (
-                <video
+                <VideoPreview
                   src={toAbsoluteUrl(unwrapVideoProxy(url))}
-                  {...({ referrerPolicy: "no-referrer" } as any)}
-                  muted
-                  loop
-                  playsInline
-                  autoPlay
                   className="h-full w-full object-cover"
                 />
               ) : (
