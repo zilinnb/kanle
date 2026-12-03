@@ -1459,6 +1459,12 @@ export function PublishModal({
               ...item,
               __platform: entry.value.platform,
               __sourceName: entry.value.sourceName,
+              __sourceKey: item.source || item.sourceLabel || entry.value.platform,
+              __sourceLabel:
+                item.sourceLabel ||
+                PLATFORM_MAP[item.source] ||
+                item.source ||
+                entry.value.sourceName,
             }))
           : []
       );
@@ -1480,7 +1486,7 @@ export function PublishModal({
       // 提取搜索结果中的所有插件特定字段（非标准字段），作为 extra 透传
       const standardFields = new Set([
         "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
-        "__platform", "__sourceName",
+        "__platform", "__sourceName", "__sourceKey", "__sourceLabel",
       ]);
       const platform = item.__platform || selectedPlatform;
       const extra: Record<string, any> = {};
@@ -1745,7 +1751,7 @@ export function PublishModal({
   const { closing, handleClose } = useExitAnimation(onClose, 250);
   const musicResultGroups = Object.entries(
     searchResults.reduce<Record<string, any[]>>((groups, item) => {
-      const platform = item.__platform || selectedPlatform || "unknown";
+      const platform = item.__sourceKey || item.__platform || selectedPlatform || "unknown";
       (groups[platform] ||= []).push(item);
       return groups;
     }, {})
@@ -2552,7 +2558,7 @@ export function PublishModal({
                                   : "bg-wechat-bubble text-wechat-text-secondary hover:bg-wechat-hover dark:bg-white/5 dark:text-gray-300"
                               }`}
                             >
-                              {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform} {items.length}
+                              {items[0]?.__sourceLabel || PLATFORM_MAP[platform] || items[0]?.__sourceName || platform} {items.length}
                             </button>
                           ))}
                         </div>
@@ -2560,7 +2566,7 @@ export function PublishModal({
                           <div key={platform}>
                             <div className="mb-1.5 flex items-center gap-2 px-1">
                               <span className="text-xs font-semibold text-wechat-text dark:text-gray-200">
-                                {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform}
+                                {items[0]?.__sourceLabel || PLATFORM_MAP[platform] || items[0]?.__sourceName || platform}
                               </span>
                               <span className="text-[10px] text-wechat-time">{items.length} 首</span>
                             </div>
