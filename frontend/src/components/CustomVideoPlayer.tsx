@@ -474,11 +474,7 @@ export default function CustomVideoPlayer({
       {/* 加载/缓冲：从画面中心缓慢扩散的微弱涟漪，不显示圆点、进度条或文字 */}
       {(!ready || buffering) && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/20" />
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/15 [animation-delay:0.9s]" />
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/10 [animation-delay:1.8s]" />
-          </div>
+          <div className="kanle-video-breathe absolute inset-0" />
         </div>
       )}
 
