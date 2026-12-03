@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getApiUrl } from "./api-fetch";
 import { cdnUrl } from "./upload";
+import { unwrapVideoProxy } from "./video-url";
 import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds } from "./season-backgrounds";
 
 /**
@@ -209,27 +210,31 @@ export function getImageUrl(url: string): string {
  */
 export function getVideoPlaybackUrl(url: string, mode?: string, customBase?: string): string {
   if (!url || !/^https?:\/\//i.test(url)) return url;
+
+  // 旧的历史代理地址（包括 ziln.top/api/proxy/download?url=）
+  // 先还原成平台直链，再按当前后台设置重新代理，避免代理套代理/403。
+  const source = unwrapVideoProxy(url);
   // 已经是本站代理地址时不再套一层。
-  if (/\/api\/video\/proxy\?/i.test(url)) return url;
+  if (/\/api\/video\/proxy\?/i.test(source)) return source;
 
   const state = useSiteSettings.getState();
   const selectedMode = mode ?? state.videoProxyMode;
   const base = (customBase ?? state.videoProxyUrl ?? "").trim();
 
   if (selectedMode === "local") {
-    return `${getApiUrl()}/video/proxy?url=${encodeURIComponent(url)}`;
+    return `${getApiUrl()}/video/proxy?url=${encodeURIComponent(source)}`;
   }
 
   if (selectedMode === "custom" && base) {
     if (base.includes("{url}")) {
-      return base.replace("{url}", encodeURIComponent(url));
+      return base.replace("{url}", encodeURIComponent(source));
     }
     if (/[?&]url=$/i.test(base)) {
-      return `${base}${encodeURIComponent(url)}`;
+      return `${base}${encodeURIComponent(source)}`;
     }
-    return `${base}${base.includes("?") ? "&" : "?"}url=${encodeURIComponent(url)}`;
+    return `${base}${base.includes("?") ? "&" : "?"}url=${encodeURIComponent(source)}`;
   }
 
-  return url;
+  return source;
 }
 
