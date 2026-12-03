@@ -7,7 +7,7 @@ import { getApiUrl } from "./api-fetch";
 export async function getMinimalMode(): Promise<boolean> {
   try {
     const res = await fetch(`${getApiUrl()}/settings`, {
-      next: { revalidate: 10 },
+      cache: "no-store",
     });
     if (!res.ok) return true;
     const data = await res.json();

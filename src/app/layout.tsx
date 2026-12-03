@@ -5,8 +5,11 @@ import GlobalMusicManager from "@/components/GlobalMusicManager";
 import MusicFloatingCard from "@/components/MusicFloatingCard";
 import LoadingBar from "@/components/LoadingBar";
 import AnalyticsInjector from "@/components/AnalyticsInjector";
+import SiteSettingsSync from "@/components/SiteSettingsSync";
 import EmojiFadeController from "@/components/EmojiFadeController";
 import { getApiUrl } from "@/lib/api-fetch";
+
+export const dynamic = "force-dynamic";
 
 const API_URL = getApiUrl();
 
@@ -30,8 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
   try {
     const [settingsRes, ownerRes] = await Promise.all([
-      fetch(`${API_URL}/settings`, { next: { revalidate: 60 } }),
-      fetch(`${API_URL}/users/owner`, { next: { revalidate: 60 } }),
+      fetch(`${API_URL}/settings?_=${Date.now()}`, { cache: "no-store" }),
+      fetch(`${API_URL}/users/owner?_=${Date.now()}`, { cache: "no-store" }),
     ]);
 
     if (settingsRes.ok) {
@@ -104,7 +107,7 @@ export default async function RootLayout({
   let rssEnabled = true;
   let analyticsCode = "";
   try {
-    const settingsRes = await fetch(`${API_URL}/settings`, { next: { revalidate: 60 } });
+    const settingsRes = await fetch(`${API_URL}/settings?_=${Date.now()}`, { cache: "no-store" });
     if (settingsRes.ok) {
       const settings = await settingsRes.json();
       if (settings.fontUrl) fontUrl = settings.fontUrl;
@@ -132,7 +135,7 @@ export default async function RootLayout({
           <link rel="stylesheet" href={fontUrl} />
         )}
       </head>
-      <body className="min-h-full bg-white text-wechat-text dark:bg-wechat-bg">
+      <body suppressHydrationWarning className="min-h-full bg-white text-wechat-text dark:bg-wechat-bg">
         {/* 统计 SDK 被网络拦截时，防止 LA.init 抛错影响页面脚本。 */}
         <script
           dangerouslySetInnerHTML={{
@@ -141,6 +144,7 @@ export default async function RootLayout({
           }}
         />
         <AnalyticsInjector code={analyticsCode} />
+        <SiteSettingsSync />
         <div id="initial-loading-bar" />
         <script dangerouslySetInnerHTML={{ __html: `(function(){var r=sessionStorage.getItem('__chunkReload');if(r){try{var t=parseInt(r);if(Date.now()-t<60000){sessionStorage.removeItem('__chunkReload');return}}catch(e){}}window.addEventListener('error',function(e){var m=e&&e.message||'';var t=e&&e.target&&e.target.tagName;if((m.indexOf('ChunkLoadError')>=0||m.indexOf('Loading chunk')>=0||m.indexOf('Loading CSS chunk')>=0)&&(e.target&&(e.target.src||e.target.href))){sessionStorage.setItem('__chunkReload',Date.now().toString());window.location.reload()}});window.addEventListener('unhandledrejection',function(e){var m=e&&e.reason&&(e.reason.message||e.reason)||'';if(m.indexOf('ChunkLoadError')>=0||m.indexOf('Loading chunk')>=0){sessionStorage.setItem('__chunkReload',Date.now().toString());window.location.reload()}})})();` }} />
         <LoadingBar />

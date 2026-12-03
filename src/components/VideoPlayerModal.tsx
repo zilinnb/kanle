@@ -6,8 +6,10 @@ import { X, RefreshCw, AlertCircle } from "lucide-react";
 import type { PostVideo } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import CustomVideoPlayer from "./CustomVideoPlayer";
+import { getApiUrl } from "@/lib/api-fetch";
+import { unwrapVideoProxy } from "@/lib/video-url";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 const PLATFORM_LABELS: Record<string, string> = {
   douyin: "抖音",
@@ -52,7 +54,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
   const [closing, setClosing] = useState(false);
   // 自动重试标记：链接过期时自动重新解析一次（跳过缓存），失败再显示错误
   const autoRetriedRef = useRef(false);
-  // 记录初始是否已有可尝试的 URL（http / /api/video/proxy / 本地上传路径都算），
+  // 记录初始是否已有可尝试的 URL（http 直链 / 本地上传路径都算），
   // 有就先直接加载，只有加载失败才重新解析，避免每次打开都重复解析。
   const hasInitialValidUrl = Boolean(video.url && video.url.trim());
 
@@ -147,7 +149,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
           autoRetriedRef.current = true;
           setRefreshKey((k) => k + 1);
         }
-      }, 10000);
+      }, 30000);
     } else {
       if (loadTimeoutRef.current) {
         clearTimeout(loadTimeoutRef.current);
@@ -187,10 +189,9 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
 
   const currentVideo = freshVideo || video;
   const cover = currentVideo.cover ? toAbsoluteUrl(currentVideo.cover) : undefined;
-  const rawUrl = toAbsoluteUrl(currentVideo.url || "");
-  const videoSrc = rawUrl.startsWith("http")
-    ? `${API_URL}/video/proxy?url=${encodeURIComponent(rawUrl)}`
-    : rawUrl;
+  const rawUrl = unwrapVideoProxy(toAbsoluteUrl(currentVideo.url || ""));
+  // 直接播放解析出的平台远程链接，不经过本站代理。
+  const videoSrc = rawUrl;
   const likeText = formatLike(currentVideo.like);
 
   // 信息条跳转 URL（http 前缀补全）
@@ -289,33 +290,26 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
           )}
 
           {/* CustomVideoPlayer：load 阶段开始渲染，play 阶段淡入可见 */}
-          {(phase === "load" || phase === "play") && (
+          {(phase === "fetch" || phase === "load" || phase === "play") && (
             <div className="relative w-full transition-opacity duration-300">
               <CustomVideoPlayer
                 src={videoSrc}
                 poster={cover}
                 autoPlay
                 onError={handleVideoError}
+                onStalled={handleVideoError}
                 onLoaded={() => setPhase("play")}
                 className="rounded-xl"
               />
             </div>
           )}
 
-          {/* 加载覆盖层（fetch / load 阶段）：脉冲圆环 + 文字 */}
-          {(phase === "fetch" || phase === "load") && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="flex flex-col items-center gap-3">
-                <div className="relative flex h-12 w-12 items-center justify-center">
-                  <div className="absolute h-11 w-11 rounded-full bg-white/10 animate-breathe" />
-                  <div className="relative h-3 w-3 rounded-full bg-white/90 animate-breathe" />
-                </div>
-                <span className="text-xs text-white/70 animate-breathe">
-                  {phase === "fetch" ? "正在解析视频..." : "正在加载视频..."}
-                </span>
-              </div>
-            </div>
-          )}
+          {/* 加载覆盖层：仿 X/Twitter 的柔和呼吸，不放图标/文字/圆圈 */}
+          <div
+            className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${
+              phase === "fetch" || phase === "load" ? "kanle-video-breathe" : "opacity-0"
+            }`}
+          />
 
           {/* 错误状态 */}
           {phase === "error" && (

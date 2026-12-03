@@ -22,8 +22,9 @@ import ActionMenu from "./ActionMenu";
 import CommentSection from "./CommentSection";
 import LazyImage from "./LazyImage";
 import DoubanEmbedCard from "./article/DoubanEmbedCard";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 // 桌面端滚动容器是 #scroll-root（固定定位 div），手机端是 window
 function smoothScrollBy(delta: number) {
@@ -561,7 +562,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
         {/* Time + action */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] text-wechat-time md:text-[14px]">
-            <time>{formatRelativeTime(post.createdAt)}</time>
+            <time suppressHydrationWarning>{formatRelativeTime(post.createdAt)}</time>
             {(() => {
               const src = getPostSourceLabel(post);
               if (!src) return null;

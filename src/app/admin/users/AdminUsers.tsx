@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getApiUrl } from "@/lib/api-fetch";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -19,11 +20,14 @@ import {
   Library,
   Plus,
   Trash2,
+  Link2,
 } from "lucide-react";
 import { uploadImage, uploadVideo, toAbsoluteUrl } from "@/lib/upload";
 import { resolveAvatar } from "@/lib/avatar";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import MediaPicker from "@/components/MediaPicker";
+import { unwrapVideoProxy } from "@/lib/video-url";
+import { getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
 
 interface User {
   id: string;
@@ -149,7 +153,29 @@ function ImageField({
 
 /** 多张背景图/视频编辑器：每次页面刷新随机展示一个 */
 function isVideoAsset(url: string): boolean {
-  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+  return (
+    /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
+    /\/api\/video\/proxy\?/i.test(url) ||
+    /\/api\/proxy\/download\?/i.test(url) ||
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url) ||
+    /(douyinvod|bytecdn|kwaicdn|yximgs)\./i.test(url)
+  );
+}
+
+/** 先设置 referrerpolicy 再挂 src，避免抖音 CDN 收到带站点 Referer 的首个请求。 */
+function VideoPreview({ src, className }: { src: string; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const playbackSrc = getVideoPlaybackUrl(src, videoProxyMode, videoProxyUrl);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    video.src = playbackSrc;
+    video.load();
+  }, [playbackSrc]);
+  return <video ref={ref} muted loop playsInline autoPlay className={className} />;
 }
 
 function BackgroundImagesEditor({
@@ -157,16 +183,20 @@ function BackgroundImagesEditor({
   onChange,
   token,
   single = false,
+  onVideoSource,
 }: {
   images: string[];
   onChange: (next: string[]) => void;
   token: string;
   single?: boolean;
+  onVideoSource?: (url: string, source: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
+  const [parseInput, setParseInput] = useState("");
+  const [parsing, setParsing] = useState(false);
 
   const add = (url: string) => {
     onChange(single ? [url] : [...images, url]);
@@ -191,6 +221,32 @@ function BackgroundImagesEditor({
     if (!url) return;
     add(url);
     setUrlInput("");
+  };
+
+  const parseShortVideo = async () => {
+    const sourceUrl = parseInput.trim();
+    if (!sourceUrl || parsing) return;
+    setParsing(true);
+    try {
+      const res = await apiFetch("/video/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sourceUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        throw new Error(data?.message || "解析失败，请检查链接");
+      }
+      // 直接使用解析出的远程直链，不经过本站代理，不占服务器带宽。
+      // 直链失效后重新解析一次即可。
+      add(data.url);
+      onVideoSource?.(data.url, sourceUrl);
+      setParseInput("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "解析失败");
+    } finally {
+      setParsing(false);
+    }
   };
 
   const removeAt = (idx: number) => {
@@ -223,17 +279,13 @@ function BackgroundImagesEditor({
               className="group relative aspect-video overflow-hidden rounded-lg border border-adm-border bg-adm-input"
             >
               {isVideoAsset(url) ? (
-                <video
-                  src={toAbsoluteUrl(url)}
-                  muted
-                  loop
-                  playsInline
-                  autoPlay
+                <VideoPreview
+                  src={toAbsoluteUrl(unwrapVideoProxy(url))}
                   className="h-full w-full object-cover"
                 />
               ) : (
                 <Image
-                  src={toAbsoluteUrl(url)}
+                  src={toAbsoluteUrl(unwrapVideoProxy(url))}
                   alt={`背景图 ${idx + 1}`}
                   fill
                   className="object-cover"
@@ -282,6 +334,41 @@ function BackgroundImagesEditor({
             添加
           </button>
         </div>
+
+        {/* 短视频链接解析：抖音/快手/小红书，解析后只保存远程地址 */}
+        <div className="rounded-xl border border-dashed border-adm-border bg-adm-input/60 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-adm-text">
+            <Link2 className="h-3.5 w-3.5" />
+            短视频链接解析为背景
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={parseInput}
+              onChange={(e) => setParseInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void parseShortVideo();
+                }
+              }}
+              placeholder="粘贴抖音 / 快手 / 小红书分享链接"
+              className="flex-1 rounded-xl border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+            />
+            <button
+              type="button"
+              onClick={() => void parseShortVideo()}
+              disabled={!parseInput.trim() || parsing}
+              className="flex shrink-0 items-center gap-1 rounded-lg bg-adm-text px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-85 disabled:opacity-50"
+            >
+              {parsing ? "解析中..." : "解析并添加"}
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] leading-5 text-adm-text-tertiary">
+            解析后直接保存平台远程直链，不经过本站代理、不下载、不占空间；直链失效后重新解析一次即可。
+          </p>
+        </div>
+
         <div className="flex gap-2">
           <button
             type="button"
@@ -342,6 +429,7 @@ export default function AdminUsers() {
   const [backgroundImages, setBackgroundImages] = useState<string[]>([]);
   const [backgroundMode, setBackgroundMode] = useState<"fixed" | "random">("random");
   const [backgroundFixed, setBackgroundFixed] = useState("");
+  const [backgroundVideoSources, setBackgroundVideoSources] = useState<Record<string, string>>({});
   const [password, setPassword] = useState({
     oldPassword: "",
     newPassword: "",
@@ -362,9 +450,10 @@ export default function AdminUsers() {
       return;
     }
 
+    // 后台资料/背景必须绕过浏览器和 CDN 缓存，否则删掉后刷新会读到旧设置。
     Promise.all([
-      apiFetch("/admin/users").then((res) => res.json()),
-      fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api"}/settings`, { cache: "no-store" }).then((res) => res.json()),
+      apiFetch(`/admin/users?_=${Date.now()}`, { cache: "no-store" }).then((res) => res.json()),
+      fetch(`${getApiUrl()}/settings?_=${Date.now()}`, { cache: "no-store" }).then((res) => res.json()),
     ])
       .then(([data, settings]: [User[], any]) => {
         if (Array.isArray(data)) {
@@ -399,13 +488,37 @@ export default function AdminUsers() {
         const cover = data?.[0]?.cover;
         if (legacy.length === 0 && cover) legacy = [cover];
 
+        // 空数组/空字符串是用户主动删除后的有效状态，不能再用旧数据回填，
+        // 否则删掉背景后刷新又会从 backgroundRandom/cover 里冒出来。
+        const hasRandomField =
+          !!settings && Object.prototype.hasOwnProperty.call(settings, "backgroundRandom");
+        const hasFixedField =
+          !!settings && Object.prototype.hasOwnProperty.call(settings, "backgroundFixed");
         const randomList = parseList(settings?.backgroundRandom);
-        const finalRandom = randomList.length > 0 ? randomList : legacy;
-        const fixed = String(settings?.backgroundFixed || finalRandom[0] || legacy[0] || cover || "");
+        const finalRandom = hasRandomField ? randomList : legacy;
+        const fixed = hasFixedField
+          ? String(settings?.backgroundFixed ?? "")
+          : String(finalRandom[0] || legacy[0] || cover || "");
         const mode = settings?.backgroundMode === "fixed" ? "fixed" : "random";
         setBackgroundMode(mode);
         setBackgroundFixed(fixed);
         setBackgroundImages(finalRandom);
+
+        let sourceMap: Record<string, string> = {};
+        try {
+          const parsedSources =
+            typeof settings?.backgroundVideoSources === "string"
+              ? JSON.parse(settings.backgroundVideoSources)
+              : settings?.backgroundVideoSources;
+          if (parsedSources && typeof parsedSources === "object" && !Array.isArray(parsedSources)) {
+            sourceMap = Object.fromEntries(
+              Object.entries(parsedSources).filter(([, value]) => typeof value === "string")
+            ) as Record<string, string>;
+          }
+        } catch {
+          sourceMap = {};
+        }
+        setBackgroundVideoSources(sourceMap);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -437,6 +550,7 @@ export default function AdminUsers() {
         backgroundMode,
         backgroundFixed,
         backgroundRandom: JSON.stringify(backgroundImages),
+        backgroundVideoSources: JSON.stringify(backgroundVideoSources),
         // 兼容旧版前端/旧数据
         backgroundImages: JSON.stringify(activeBackgrounds),
       }),
@@ -608,13 +722,45 @@ export default function AdminUsers() {
             <BackgroundImagesEditor
               single
               images={backgroundFixed ? [backgroundFixed] : []}
-              onChange={(next) => setBackgroundFixed(next[0] || "")}
+              onChange={(next) => {
+                const nextFixed = next[0] || "";
+                // 删除固定背景时，同时从随机列表移除同一个素材，
+                // 避免切换回随机模式后删掉的视频/图片又出现。
+                if (backgroundFixed && backgroundFixed !== nextFixed) {
+                  setBackgroundImages((prev) => prev.filter((url) => url !== backgroundFixed));
+                  setBackgroundVideoSources((prev) => {
+                    const copy = { ...prev };
+                    delete copy[backgroundFixed];
+                    return copy;
+                  });
+                }
+                setBackgroundFixed(nextFixed);
+              }}
+              onVideoSource={(url, source) =>
+                setBackgroundVideoSources((prev) => ({ ...prev, [url]: source }))
+              }
               token={token || ""}
             />
           ) : (
             <BackgroundImagesEditor
               images={backgroundImages}
-              onChange={setBackgroundImages}
+              onChange={(next) => {
+                const removed = backgroundImages.filter((url) => !next.includes(url));
+                if (backgroundFixed && removed.includes(backgroundFixed)) {
+                  setBackgroundFixed("");
+                }
+                if (removed.length > 0) {
+                  setBackgroundVideoSources((prev) => {
+                    const copy = { ...prev };
+                    removed.forEach((url) => delete copy[url]);
+                    return copy;
+                  });
+                }
+                setBackgroundImages(next);
+              }}
+              onVideoSource={(url, source) =>
+                setBackgroundVideoSources((prev) => ({ ...prev, [url]: source }))
+              }
               token={token || ""}
             />
           )}
@@ -622,7 +768,7 @@ export default function AdminUsers() {
           <p className="mt-2 text-xs leading-5 text-adm-text-tertiary">
             {backgroundMode === "fixed"
               ? "固定模式：只显示这一张图片/视频，每次刷新都不变。"
-              : "随机模式：每次刷新从下面的素材中随机选一个；切换回固定模式不会丢失这些素材。"}
+              : "随机模式：每次刷新从下面的素材中随机选一个；切换模式会保留剩余素材，但删除会同时从固定/随机两种模式移除。"}
             视频会静音循环播放，访客点击封面左下角按钮可开启声音。
           </p>
         </div>

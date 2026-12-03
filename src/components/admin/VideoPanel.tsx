@@ -5,8 +5,9 @@ import { Loader2, X, Video, Upload, Link2, Code2, Play } from "lucide-react";
 import type { PostVideo } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import AdminModal from "./AdminModal";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface VideoPanelProps {
   open: boolean;

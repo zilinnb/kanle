@@ -1,4 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+import { getApiUrl } from "./api-fetch";
+
+const API_URL = getApiUrl();
 const BASE_URL = API_URL.replace(/\/api$/, "");
 /** 站点公网域名（用于 CDN 代理时拼接 src 参数） */
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "";

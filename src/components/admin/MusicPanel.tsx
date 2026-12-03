@@ -7,8 +7,9 @@ import { MUSIC_PLUGIN_LABELS } from "@/lib/mock-data";
 import { uploadImage, toAbsoluteUrl, toHttps } from "@/lib/upload";
 import LyricEditor from "@/components/LyricEditor";
 import AdminModal from "./AdminModal";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const PLATFORM_MAP = MUSIC_PLUGIN_LABELS;
 
 interface MusicPanelProps {
@@ -32,6 +33,7 @@ export default function MusicPanel({
   // Search state
   const [plugins, setPlugins] = useState<{ platform: string; name: string }[]>([]);
   const [selectedPlatform, setSelectedPlatform] = useState("");
+  const [activePlatform, setActivePlatform] = useState("all");
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -93,30 +95,45 @@ export default function MusicPanel({
     }
     setError("");
     setResults([]);
+    setActivePlatform("all");
     setKeyword("");
   }, [open, initial]);
 
   const handleSearch = async () => {
     const kw = keyword.trim();
-    if (!kw || !selectedPlatform) return;
+    if (!kw || plugins.length === 0) return;
     setSearching(true);
     setError("");
     setResults([]);
+    setActivePlatform("all");
     try {
-      const res = await fetch(
-        `${API_URL}/music/search?platform=${encodeURIComponent(selectedPlatform)}&keyword=${encodeURIComponent(kw)}&page=1&type=music`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      // 不再让用户选择音源插件；后端启用多少插件，就并行搜索多少，
+      // 结果按平台分组展示（网易云 / QQ / 酷狗 / 酷我 ...）。
+      const settled = await Promise.allSettled(
+        plugins.map(async (plugin) => {
+          const res = await fetch(
+            `${API_URL}/music/search?platform=${encodeURIComponent(plugin.platform)}&keyword=${encodeURIComponent(kw)}&page=1&type=music`,
+            { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
+          );
+          const data = res.ok ? await res.json() : null;
+          return {
+            platform: plugin.platform,
+            sourceName: plugin.name,
+            items: Array.isArray(data?.data) ? data.data : [],
+          };
+        })
       );
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data.data || []);
-        if (!data.data || data.data.length === 0) {
-          setError("未找到相关歌曲");
-        }
-      } else {
-        const err = await res.json().catch(() => ({ message: "搜索失败" }));
-        setError(err.message || "搜索失败");
-      }
+      const merged = settled.flatMap((entry) =>
+        entry.status === "fulfilled"
+          ? entry.value.items.map((item: any) => ({
+              ...item,
+              __platform: entry.value.platform,
+              __sourceName: entry.value.sourceName,
+            }))
+          : []
+      );
+      setResults(merged);
+      if (merged.length === 0) setError("未找到相关歌曲");
     } catch {
       setError("网络错误");
     } finally {
@@ -130,7 +147,9 @@ export default function MusicPanel({
     try {
       const standardFields = new Set([
         "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
+        "__platform", "__sourceName",
       ]);
+      const platform = item.__platform || selectedPlatform;
       const extra: Record<string, any> = {};
       for (const [k, v] of Object.entries(item)) {
         if (!standardFields.has(k) && v != null && v !== "") {
@@ -142,7 +161,7 @@ export default function MusicPanel({
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           id: String(item.id),
-          platform: selectedPlatform,
+          platform,
           extra,
           title: item.title,
           artist: item.artist,
@@ -160,7 +179,7 @@ export default function MusicPanel({
           cover: item.artwork || data.cover || "",
           url: data.mp3url || "",
           source: "musicfree",
-          platform: selectedPlatform,
+          platform,
           musicId: String(item.id),
           extra: finalExtra,
           autoplay,
@@ -236,6 +255,18 @@ export default function MusicPanel({
       autoplay,
     });
   };
+
+  const resultGroups = Object.entries(
+    results.reduce<Record<string, any[]>>((groups, item) => {
+      const platform = item.__platform || selectedPlatform || "unknown";
+      (groups[platform] ||= []).push(item);
+      return groups;
+    }, {})
+  );
+  const visibleGroups =
+    activePlatform === "all"
+      ? resultGroups
+      : resultGroups.filter(([platform]) => platform === activePlatform);
 
   return (
     <AdminModal
@@ -325,20 +356,9 @@ export default function MusicPanel({
                 </p>
               ) : (
                 <>
-                  <select
-                    value={selectedPlatform}
-                    onChange={(e) => {
-                      setSelectedPlatform(e.target.value);
-                      setResults([]);
-                    }}
-                    className="w-full rounded-lg border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text focus:outline-none dark:focus:border-gray-500"
-                  >
-                    {plugins.map((p) => (
-                      <option key={p.platform} value={p.platform}>
-                        {PLATFORM_MAP[p.platform] ? `${p.name}（${PLATFORM_MAP[p.platform]}）` : p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <p className="text-[11px] text-adm-text-tertiary">
+                    已加载 {plugins.length} 个音源 · 搜索后按平台分类
+                  </p>
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -375,38 +395,77 @@ export default function MusicPanel({
                         ))}
                       </div>
                     )}
-                    {!searching && results.length > 0 && (
-                      <div className="space-y-1">
-                        {results.map((item, i) => (
+                    {!searching && resultGroups.length > 0 && (
+                      <div className="space-y-4">
+                        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                           <button
-                            key={`${item.id}-${i}`}
                             type="button"
-                            onClick={() => handlePickSong(item)}
-                            disabled={loadingMusic}
-                            className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+                            onClick={() => setActivePlatform("all")}
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                              activePlatform === "all"
+                                ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                                : "bg-adm-input text-adm-text-secondary hover:bg-adm-card-hover"
+                            }`}
                           >
-                            {item.artwork ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={toHttps(item.artwork)}
-                                alt=""
-                                className="h-10 w-10 shrink-0 rounded object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-adm-input">
-                                <Music className="h-4 w-4 text-adm-text-tertiary" />
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm text-adm-text">
-                                {item.title}
-                              </p>
-                              <p className="truncate text-xs text-adm-text-tertiary">
-                                {item.artist}
-                                {item.album ? ` · ${item.album}` : ""}
-                              </p>
-                            </div>
+                            全部 {results.length}
                           </button>
+                          {resultGroups.map(([platform, items]) => (
+                            <button
+                              key={platform}
+                              type="button"
+                              onClick={() => setActivePlatform(platform)}
+                              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                activePlatform === platform
+                                  ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                                  : "bg-adm-input text-adm-text-secondary hover:bg-adm-card-hover"
+                              }`}
+                            >
+                              {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform} {items.length}
+                            </button>
+                          ))}
+                        </div>
+                        {visibleGroups.map(([platform, items]) => (
+                          <div key={platform}>
+                            <div className="mb-1.5 flex items-center gap-2 px-1">
+                              <span className="text-xs font-semibold text-adm-text">
+                                {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform}
+                              </span>
+                              <span className="text-[10px] text-adm-text-tertiary">
+                                {items.length} 首
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              {items.map((item, i) => (
+                                <button
+                                  key={`${platform}-${item.id}-${i}`}
+                                  type="button"
+                                  onClick={() => handlePickSong(item)}
+                                  disabled={loadingMusic}
+                                  className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-adm-card-hover disabled:opacity-50"
+                                >
+                                  {item.artwork ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={toHttps(item.artwork)}
+                                      alt=""
+                                      className="h-10 w-10 shrink-0 rounded object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-adm-input">
+                                      <Music className="h-4 w-4 text-adm-text-tertiary" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm text-adm-text">{item.title}</p>
+                                    <p className="truncate text-xs text-adm-text-tertiary">
+                                      {item.artist}
+                                      {item.album ? ` · ${item.album}` : ""}
+                                    </p>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         ))}
                       </div>
                     )}

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import { Play, Loader2 } from "lucide-react";
+import { Play } from "lucide-react";
 import type { PostVideo } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import { useAutoplayOnVisible } from "@/lib/use-autoplay-on-visible";
 import VideoPlayerModal from "./VideoPlayerModal";
 import CustomVideoPlayer from "./CustomVideoPlayer";
+import { getApiUrl } from "@/lib/api-fetch";
+import { unwrapVideoProxy } from "@/lib/video-url";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 const PLATFORM_LABELS: Record<string, string> = {
   douyin: "抖音",
@@ -109,11 +111,11 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
   // local state：Modal 解析成功后更新，让卡片信息跟着刷新
   const [videoData, setVideoData] = useState<PostVideo>(video);
 
-  // 解析成功后：更新 local state（后端 /posts/:id/refresh-video 已负责持久化 + ISR 重验证）
+  // 解析成功后只更新当前视频卡片的本地数据。
+  // 不要在这里派发 post-published：那会让 PostList 重置到第一页并 router.refresh()，
+  // 用户下滑加载更多时会被反复拉回顶部，造成“横跳/反复刷新”。
   const handleRefreshed = useCallback((fresh: PostVideo) => {
     setVideoData(fresh);
-    // 通知 PostList 触发 router.refresh()，让页面其他位置同步最新数据
-    window.dispatchEvent(new CustomEvent("post-published"));
   }, []);
 
   // ── B站嵌入：iframe（进入视口自动播放，离开暂停）──
@@ -184,7 +186,8 @@ function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPrevie
       <CustomVideoPlayer
         src={directUrl}
         poster={cover}
-        autoPlay={false}
+        autoPlay={minimal}
+        muted={minimal}
         onPreview={handlePreview}
         previewOnClick={!!onPreview}
         controls={!minimal}
@@ -258,11 +261,10 @@ interface ParsedInlineVideoProps {
 }
 
 function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minimal = false, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
-  const rawUrl = toAbsoluteUrl(video.url || "");
-  // 解析出来的抖音/快手 CDN 链接需要走服务端代理，否则浏览器会 403 或黑屏。
-  const directUrl = rawUrl.startsWith("http")
-    ? `${API_URL}/video/proxy?url=${encodeURIComponent(rawUrl)}`
-    : rawUrl;
+  const rawUrl = unwrapVideoProxy(toAbsoluteUrl(video.url || ""));
+  // 解析视频直接使用平台远程直链，不经过本站代理，避免占用服务器带宽。
+  // 直链过期时，下面的自动 refresh 会重新解析一次。
+  const directUrl = rawUrl;
   const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   const [fallbackToThumbnail, setFallbackToThumbnail] = useState(false);
@@ -340,7 +342,7 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
     if (!directUrl || !visible || loaded || fallbackToThumbnail || refreshing) return;
     const timer = setTimeout(() => {
       if (!retriedRef.current) void refreshAfterError();
-    }, 8000);
+    }, 5000);
     return () => clearTimeout(timer);
   }, [directUrl, visible, loaded, fallbackToThumbnail, refreshing, refreshAfterError]);
 
@@ -371,12 +373,8 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
           )}
           <div className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/20">
             {refreshing ? (
-              <div className="flex flex-col items-center gap-2 rounded-xl bg-black/50 px-4 py-3 backdrop-blur-sm">
-                <span className="relative flex h-7 w-7 items-center justify-center">
-                  <span className="absolute h-7 w-7 rounded-full bg-white/15 animate-breathe" />
-                  <span className="relative h-2.5 w-2.5 rounded-full bg-white/90 animate-breathe" />
-                </span>
-                <span className="text-[11px] text-white/80 animate-breathe">正在重新解析视频...</span>
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                <div className="kanle-video-breathe absolute inset-0" />
               </div>
             ) : (
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 backdrop-blur-sm ring-1 ring-white/20 md:h-14 md:w-14">
@@ -396,8 +394,10 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
         src={directUrl}
         poster={cover}
         autoPlay={false}
+        muted
         onLoaded={() => setLoaded(true)}
         onError={refreshAfterError}
+        onStalled={refreshAfterError}
         onPreview={onOpenModal}
         previewOnClick
         controls={!minimal}

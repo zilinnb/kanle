@@ -10,8 +10,9 @@ import { useExitAnimation } from "@/lib/use-exit-animation";
 import { useSiteSettings, getImageUrl } from "@/lib/site-settings-store";
 import { renderTextWithEmoji } from "@/lib/emoji";
 import FadeImage from "@/components/FadeImage";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface NotificationItem {
   id: string;

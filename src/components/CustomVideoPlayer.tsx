@@ -16,13 +16,16 @@ import {
   releaseMediaAudioFocus,
   subscribeMusicStarted,
 } from "@/lib/media-audio-focus";
+import { getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
 
 interface CustomVideoPlayerProps {
   src: string;
   poster?: string;
   autoPlay?: boolean;
+  muted?: boolean;
   onError?: () => void;
   onLoaded?: () => void;
+  onStalled?: () => void;
   /** 单击视频时的预览回调（用于动态卡片打开大屏播放） */
   onPreview?: () => void;
   /** true 时单击打开预览，而不是切换播放/暂停 */
@@ -48,7 +51,9 @@ export default function CustomVideoPlayer({
   src,
   poster,
   autoPlay = true,
+  muted: mutedProp = false,
   onError,
+  onStalled,
   onLoaded,
   onPreview,
   previewOnClick = false,
@@ -59,6 +64,12 @@ export default function CustomVideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const focusOwnerRef = useRef({});
   const progressRef = useRef<HTMLDivElement>(null);
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const playbackSrc = useMemo(
+    () => getVideoPlaybackUrl(src, videoProxyMode, videoProxyUrl),
+    [src, videoProxyMode, videoProxyUrl]
+  );
   const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastClickRef = useRef<number>(0);
   const seekingRef = useRef(false);
@@ -68,7 +79,7 @@ export default function CustomVideoPlayer({
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(mutedProp);
   const [fullscreen, setFullscreen] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -77,6 +88,7 @@ export default function CustomVideoPlayer({
   const [isTouch, setIsTouch] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [ready, setReady] = useState(false);
+  const stalledFiredRef = useRef(false);
 
   // ── 触摸设备检测 ──
   useEffect(() => {
@@ -248,13 +260,21 @@ export default function CustomVideoPlayer({
     return ratio * duration;
   }, [duration]);
 
+  const wasPlayingBeforeSeekRef = useRef(false);
+
   const handleProgressPointerDown = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
     seekingRef.current = true;
     setSeeking(true);
+    const v = videoRef.current;
+    if (v) {
+      // 拖动期间先暂停，避免播放头一边前进一边被拖动，松手后按目标位置继续。
+      wasPlayingBeforeSeekRef.current = !v.paused;
+      v.pause();
+    }
     const t = getTimeFromPointer(e.clientX);
-    if (videoRef.current) videoRef.current.currentTime = t;
+    if (v) v.currentTime = t;
     setCurrentTime(t);
   }, [getTimeFromPointer]);
 
@@ -280,11 +300,22 @@ export default function CustomVideoPlayer({
     } catch {
       // 忽略
     }
+    const v = videoRef.current;
+    if (v) {
+      // 以最终指针位置为准，避免拖动过程中的 seek 被后续 timeupdate 覆盖。
+      const finalTime = getTimeFromPointer(e.clientX);
+      v.currentTime = Math.min(Math.max(finalTime, 0), v.duration || finalTime);
+      setCurrentTime(v.currentTime);
+      if (wasPlayingBeforeSeekRef.current) {
+        v.play().catch(() => setPlaying(false));
+      }
+    }
     seekingRef.current = false;
+    wasPlayingBeforeSeekRef.current = false;
     setSeeking(false);
     setHoverProgress(null);
     showControls();
-  }, [showControls]);
+  }, [getTimeFromPointer, showControls]);
 
   const handleProgressPointerLeave = useCallback(() => {
     if (!seekingRef.current) setHoverProgress(null);
@@ -382,6 +413,37 @@ export default function CustomVideoPlayer({
     onError?.();
   };
 
+  // 先把 referrerpolicy 设好，再给 video.src 赋值。
+  // 直接写在 JSX 的 src 后面会让浏览器先用 kanle.net 作为 Referer 发请求，
+  // 抖音 CDN 会直接 403，之后再改 referrerpolicy 已经来不及。
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    if (!playbackSrc) {
+      video.removeAttribute("src");
+      video.load();
+      return;
+    }
+    video.src = playbackSrc;
+    video.load();
+  }, [playbackSrc]);
+
+  // 长时间没有画面/一直缓冲时通知外部重新解析（8 秒）。
+  useEffect(() => {
+    if (ready && !buffering) {
+      stalledFiredRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!stalledFiredRef.current) {
+        stalledFiredRef.current = true;
+        onStalled?.();
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [ready, buffering, playbackSrc, onStalled]);
+
   // ── 播放进度比例（用于渲染）──
   const playedRatio = useMemo(() => {
     if (!duration) return 0;
@@ -414,9 +476,9 @@ export default function CustomVideoPlayer({
       {/* 视频元素 */}
       <video
         ref={videoRef}
-        src={src}
         poster={poster}
         autoPlay={autoPlay}
+        muted={muted}
         loop
         playsInline
         preload="auto"
@@ -434,9 +496,16 @@ export default function CustomVideoPlayer({
           if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
         }}
         onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
-        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => {
+          setBuffering(false);
+          onLoaded?.();
+        }}
+        onCanPlay={() => {
+          setBuffering(false);
+          onLoaded?.();
+        }}
         onEnded={() => {
+          if (seekingRef.current) return;
           const v = videoRef.current;
           if (v) {
             v.currentTime = 0;
@@ -450,15 +519,11 @@ export default function CustomVideoPlayer({
       />
 
       {/* 加载/缓冲：从画面中心缓慢扩散的微弱涟漪，不显示圆点、进度条或文字 */}
-      {(!ready || buffering) && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/20" />
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/15 [animation-delay:0.9s]" />
-            <span className="absolute h-20 w-20 animate-[videoRipple_2.8s_ease-out_infinite] rounded-full border border-white/10 [animation-delay:1.8s]" />
-          </div>
-        </div>
-      )}
+      <div
+        className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${
+          !ready || buffering ? "kanle-video-breathe" : "opacity-0"
+        }`}
+      />
 
       {/* 中央播放按钮（暂停时） */}
       {controls && !playing && !buffering && ready && (

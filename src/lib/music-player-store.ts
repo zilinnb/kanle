@@ -1,6 +1,7 @@
 import { create } from "zustand";
+import { getApiUrl } from "./api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 /**
  * 动态音乐的可播放 URL。

@@ -23,11 +23,11 @@ export default function ArticleFeedCard({ post }: ArticleFeedCardProps) {
     >
       {/* 文章标识 */}
       <div className="mb-1.5 flex items-center gap-2">
-        <span className="rounded bg-wechat-bubble px-1.5 py-0.5 text-[11px] font-medium text-wechat-nickname">
+        <span suppressHydrationWarning className="rounded bg-wechat-bubble px-1.5 py-0.5 text-[11px] font-medium text-wechat-nickname">
           文章
         </span>
         {post.category && (
-          <span className="text-[11px] text-wechat-time">{post.category}</span>
+          <span suppressHydrationWarning className="text-[11px] text-wechat-time">{post.category}</span>
         )}
       </div>
 
@@ -43,7 +43,7 @@ export default function ArticleFeedCard({ post }: ArticleFeedCardProps) {
 
       {/* 封面图 + 时间 */}
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-wechat-time">
+        <span suppressHydrationWarning className="text-[12px] text-wechat-time">
           {formatRelativeTime(post.createdAt)}
         </span>
         {coverUrl && (

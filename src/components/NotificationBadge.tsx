@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentUser } from "@/lib/auth";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 /**
  * 右侧通知按钮的小红点：按后端通知列表 + 本地已读时间计算。

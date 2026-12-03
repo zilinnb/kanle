@@ -13,8 +13,9 @@ import ArticleCommentSection from "@/components/article/ArticleCommentSection";
 import ArticleEmbedContent from "@/components/article/ArticleEmbedContent";
 import MusicEmbedCard from "@/components/article/MusicEmbedCard";
 import VideoPlayer from "@/components/VideoPlayer";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface ArticleReaderProps {
   post: Post;
@@ -78,7 +79,7 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
     const params = new URLSearchParams();
     if (email) params.set("email", email);
     params.set("view", "1");
-    const url = `${API_URL}/posts/${post.id}?${params.toString()}`;
+    const url = `${API_URL}/posts/${post.id}?${params.toString()}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",

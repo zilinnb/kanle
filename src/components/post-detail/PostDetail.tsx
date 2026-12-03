@@ -21,8 +21,9 @@ import ActionMenu from "@/components/ActionMenu";
 import CommentSection from "@/components/CommentSection";
 import LazyImage from "@/components/LazyImage";
 import DoubanEmbedCard from "@/components/article/DoubanEmbedCard";
+import { getApiUrl } from "@/lib/api-fetch";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface PostDetailProps {
   post: Post;
@@ -101,7 +102,7 @@ export default function PostDetail({ post }: PostDetailProps) {
   // 必须带 Authorization header 让后端识别登录用户，走 userId 维度查询。
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts/${post.id}${email ? `?email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts/${post.id}?${email ? `email=${encodeURIComponent(email)}&` : ""}_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -398,7 +399,7 @@ export default function PostDetail({ post }: PostDetailProps) {
         {/* Time + action */}
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] text-wechat-time md:text-[14px]">
-            <time>{formatDetailTime(post.createdAt)}</time>
+            <time suppressHydrationWarning>{formatDetailTime(post.createdAt)}</time>
             {post.isAd && (
               <span className="rounded-[4px] bg-[#ececec] px-2 py-0.5 text-[11px] font-medium text-[#9a9a9a] dark:bg-white/[0.1]">
                 广告

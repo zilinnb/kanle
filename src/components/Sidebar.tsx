@@ -13,6 +13,7 @@ import { SocialIcon, getSocialPlatform } from "@/components/SocialIcons";
 import AdminNotifications from "@/components/AdminNotifications";
 import NotificationBadge from "@/components/NotificationBadge";
 import { useDockReveal } from "@/lib/use-dock-reveal";
+import { getApiUrl } from "@/lib/api-fetch";
 
 interface FriendLink {
   id: string;
@@ -65,7 +66,7 @@ interface SiteSettings {
   socialLinks: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 
 interface SidebarProps {
   owner: UserType;

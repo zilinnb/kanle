@@ -214,12 +214,12 @@ export default function ProfileTopBar({ coverHeight = 300, initialBgAlpha = 0, s
           {/* Right: music player */}
           <div className="flex min-w-0 items-center gap-1.5">
             {(!musicLoaded && !activePostMusic) || switching ? (
-              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 ${darkUI ? "bg-black/5 text-gray-700 dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
+              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 ${darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
                 <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-current/25" />
                 <div className="h-2.5 w-14 animate-pulse rounded-full bg-current/25" />
               </div>
             ) : (
-              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 transition-colors ${!musicUrl && !activePostMusic ? "opacity-50" : darkUI ? "bg-black/5 text-gray-700 dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
+              <div className={`flex items-center gap-1.5 rounded-full pl-1 pr-2 transition-all duration-200 ${!musicUrl && !activePostMusic ? "opacity-50" : darkUI ? "bg-black/[0.045] text-gray-700 dark:border-white/[0.06] dark:bg-white/10 dark:text-gray-200" : "bg-white/15 text-white backdrop-blur-sm"}`}>
                 <button
                   type="button"
                   onClick={togglePlay}

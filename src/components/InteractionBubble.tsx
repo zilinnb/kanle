@@ -171,7 +171,7 @@ export default function InteractionBubble({
         ) : (
           <div className="flex items-start gap-1.5 text-[14px] font-normal leading-[22px] text-wechat-nickname md:text-[15px]">
             <Heart className="mt-[2.5px] h-4 w-4 shrink-0 text-wechat-nickname md:mt-[2px] md:h-[18px] md:w-[18px]" />
-            <span className="break-all">{likesText}</span>
+            <span suppressHydrationWarning className="break-all">{likesText}</span>
           </div>
         )
       )}
@@ -208,12 +208,12 @@ export default function InteractionBubble({
                           {comment.author}
                         </a>
                       ) : (
-                        <span className="text-wechat-nickname">{comment.author}</span>
+                        <span suppressHydrationWarning className="text-wechat-nickname">{comment.author}</span>
                       )}
                       {comment.replyTo && (
                         <>
-                          <span className="px-1 text-gray-400">回复</span>
-                          <span className="text-wechat-nickname">{comment.replyTo}</span>
+                          <span suppressHydrationWarning className="px-1 text-gray-400">回复</span>
+                          <span suppressHydrationWarning className="text-wechat-nickname">{comment.replyTo}</span>
                         </>
                       )}
                       <span
@@ -221,7 +221,7 @@ export default function InteractionBubble({
                         dangerouslySetInnerHTML={{ __html: renderTextWithEmoji("：" + comment.content) }}
                       />
                     </div>
-                    <span className="shrink-0 text-[12px] leading-[18px] text-wechat-time mt-0.5 whitespace-nowrap">
+                    <span suppressHydrationWarning className="shrink-0 text-[12px] leading-[18px] text-wechat-time mt-0.5 whitespace-nowrap">
                       {formatCommentTime(comment.createdAt)}
                     </span>
                   </div>
@@ -249,12 +249,12 @@ export default function InteractionBubble({
                         {comment.author}
                       </a>
                     ) : (
-                      <span className="text-wechat-nickname">{comment.author}</span>
+                      <span suppressHydrationWarning className="text-wechat-nickname">{comment.author}</span>
                     )}
                     {comment.replyTo && (
                       <>
-                        <span className="px-1 text-gray-400">回复</span>
-                        <span className="text-wechat-nickname">{comment.replyTo}</span>
+                        <span suppressHydrationWarning className="px-1 text-gray-400">回复</span>
+                        <span suppressHydrationWarning className="text-wechat-nickname">{comment.replyTo}</span>
                       </>
                     )}
                     <span

@@ -8,9 +8,10 @@ import { authFetchHeaders } from "@/lib/auth";
 import type { Post } from "@/lib/mock-data";
 import ProfilePinnedStrip from "./ProfilePinnedStrip";
 import TimelinePostCard from "./TimelinePostCard";
+import { getApiUrl } from "@/lib/api-fetch";
 
 const REVALIDATE_SECRET = process.env.NEXT_PUBLIC_REVALIDATE_SECRET || "kanle-revalidate";
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = getApiUrl();
 const PAGE_SIZE = 10;
 
 /**
@@ -38,6 +39,7 @@ export default function ProfileTimeline({
   initialPage,
   ownerId,
 }: ProfileTimelineProps) {
+  const [mounted, setMounted] = useState(false);
   const [posts, setPosts] = useState<Post[]>(initialPosts);
   const [page, setPage] = useState(initialPage);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -52,6 +54,7 @@ export default function ProfileTimeline({
   const router = useRouter();
 
   useEffect(() => {
+    setMounted(true);
     fetchSettings();
   }, [fetchSettings]);
 
@@ -60,7 +63,7 @@ export default function ProfileTimeline({
   // 但该维度点赞已被 migrateLikesToUserId 升级，导致 meLiked 错误
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}`;
+    const url = `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -84,7 +87,7 @@ export default function ProfileTimeline({
       return;
     }
     let cancelled = false;
-    fetch(`${API_URL}/ads`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() })
+    fetch(`${API_URL}/ads?_=${Date.now()}`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled) return;
@@ -114,7 +117,7 @@ export default function ProfileTimeline({
         const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
         const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
         const res = await fetch(
-          `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${emailQ}`,
+          `${API_URL}/posts?userId=${ownerId}&page=1&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`,
           {
             cache: "no-store",
             credentials: "include",
@@ -148,7 +151,7 @@ export default function ProfileTimeline({
       const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
       const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
       const res = await fetch(
-        `${API_URL}/posts?userId=${ownerId}&page=${page + 1}&limit=${PAGE_SIZE}${emailQ}`,
+        `${API_URL}/posts?userId=${ownerId}&page=${page + 1}&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`,
         {
           cache: "no-store",
           credentials: "include",
@@ -210,6 +213,8 @@ export default function ProfileTimeline({
     );
   }
 
+  if (!mounted) return <div className="min-h-[240px]" />;
+
   return (
     <section>
       <ProfilePinnedStrip posts={pinnedPosts} />
@@ -225,15 +230,15 @@ export default function ProfileTimeline({
                   <div className="w-[68px] shrink-0 pl-4 pt-2 sm:pl-5 md:pl-6">
                     {idx === 0 &&
                       (group.type === "today" || group.type === "yesterday" ? (
-                        <span className="text-[15px] font-semibold leading-tight text-wechat-text">
+                        <span suppressHydrationWarning className="text-[15px] font-semibold leading-tight text-wechat-text">
                           {group.label}
                         </span>
                       ) : (
                         <div className="flex items-baseline gap-0.5 leading-none">
-                          <span className="text-[19px] font-semibold text-wechat-text">
+                          <span suppressHydrationWarning className="text-[19px] font-semibold text-wechat-text">
                             {group.dayLabel}
                           </span>
-                          <span className="text-[10px] text-wechat-time">
+                          <span suppressHydrationWarning className="text-[10px] text-wechat-time">
                             {group.monthLabel}
                           </span>
                         </div>

@@ -6,7 +6,9 @@ import Link from "next/link";
 import { Volume2, VolumeX } from "lucide-react";
 import { User } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
-import { getImageUrl } from "@/lib/site-settings-store";
+import { getImageUrl, getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
+import { getApiUrl } from "@/lib/api-fetch";
+import { unwrapVideoProxy } from "@/lib/video-url";
 import { isCdnUrl } from "@/lib/upload";
 import {
   acquireMediaAudioFocus,
@@ -31,7 +33,13 @@ const MAX_PARALLAX = 40;
 let cachedCoverIdx = -1;
 
 function isVideoUrl(url: string): boolean {
-  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+  return (
+    /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
+    /\/api\/video\/proxy\?/i.test(url) ||
+    /\/api\/proxy\/download\?/i.test(url) ||
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url) ||
+    /(douyinvod|bytecdn|kwaicdn|yximgs)\./i.test(url)
+  );
 }
 
 export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeaderProps) {
@@ -41,6 +49,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   // 所有封面图转为绝对 URL
   const allCovers = (coverUrls && coverUrls.length > 0 ? coverUrls : [user.cover])
     .map(getImageUrl)
+    .map(unwrapVideoProxy)
     .filter(Boolean);
 
   // 可见背景索引：-1 表示还没选好；本次页面加载内固定，不再自动轮换
@@ -48,6 +57,11 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const coverVideoRef = useRef<HTMLVideoElement>(null);
   const coverFocusOwnerRef = useRef({});
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const backgroundVideoSources = useSiteSettings((s) => s.backgroundVideoSources);
+  const [refreshedCover, setRefreshedCover] = useState("");
+  const coverRetryRef = useRef(false);
   const [videoMuted, setVideoMuted] = useState(true);
   const [coverVideoPlaying, setCoverVideoPlaying] = useState(false);
   const [showSoundControl, setShowSoundControl] = useState(true);
@@ -173,7 +187,37 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const parallax = isDesktop ? Math.min(scrollY * 0.3, MAX_PARALLAX) : 0;
   const activeCover = visibleIdx >= 0 ? allCovers[visibleIdx] || "" : "";
   const activeIsVideo = isVideoUrl(activeCover);
+  const coverSource = backgroundVideoSources[activeCover] || "";
+  const playbackCover = getVideoPlaybackUrl(
+    refreshedCover || activeCover,
+    videoProxyMode,
+    videoProxyUrl
+  );
   const posterCover = allCovers.find((src) => !isVideoUrl(src)) || "";
+
+  useEffect(() => {
+    coverRetryRef.current = false;
+    setRefreshedCover("");
+  }, [activeCover]);
+
+  // 背景视频 403/过期时，用保存的解析源地址重新解析一次，再套当前代理。
+  const handleCoverVideoError = async () => {
+    setMediaLoaded(true);
+    if (!coverSource || coverRetryRef.current) return;
+    coverRetryRef.current = true;
+    try {
+      const res = await fetch(
+        `${getApiUrl()}/video/refresh?sourceUrl=${encodeURIComponent(coverSource)}&skipCache=1`,
+        { cache: "no-store" }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.url) {
+        setRefreshedCover(data.url as string);
+      }
+    } catch {
+      // 保留封面，避免黑屏
+    }
+  };
 
   const handleCoverSoundToggle = () => {
     revealSoundControl();
@@ -192,6 +236,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     }
   };
 
+  // 背景视频同样必须先设置 referrerpolicy，再赋值 src，否则首帧请求会带 kanle.net Referer。
+  useEffect(() => {
+    const video = coverVideoRef.current;
+    if (!video || !activeCover || !activeIsVideo) return;
+    video.setAttribute("referrerpolicy", "no-referrer");
+    video.src = playbackCover;
+    video.load();
+  }, [activeCover, activeIsVideo, playbackCover]);
+
   return (
     <header className="w-full" data-cover-header>
       {/* Cover image container is the positioning boundary */}
@@ -203,7 +256,6 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
             <video
               ref={coverVideoRef}
               key={activeCover}
-              src={activeCover}
               poster={posterCover || undefined}
               autoPlay
               muted={videoMuted}
@@ -214,7 +266,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               onCanPlay={() => setMediaLoaded(true)}
               onPlay={() => setCoverVideoPlaying(true)}
               onPause={() => setCoverVideoPlaying(false)}
-              onError={() => setMediaLoaded(true)}
+              onError={handleCoverVideoError}
               className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
                 mediaLoaded ? "opacity-100" : "opacity-0"
               }`}
@@ -245,6 +297,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               unoptimized={isCdnUrl(activeCover)}
             />
           ))}
+
+          {/* 背景视频加载：全黑呼吸，首帧就绪后缓慢露出 */}
+          {activeIsVideo && (
+            <div
+              className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${
+                mediaLoaded ? "opacity-0" : "kanle-video-breathe"
+              }`}
+            />
+          )}
 
           {/* Bottom gradient for nickname readability */}
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
