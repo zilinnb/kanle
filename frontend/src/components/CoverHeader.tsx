@@ -7,6 +7,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { User } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
 import { getImageUrl, getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
+import { getApiUrl } from "@/lib/api-fetch";
 import { unwrapVideoProxy } from "@/lib/video-url";
 import { isCdnUrl } from "@/lib/upload";
 import {
@@ -58,6 +59,9 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const coverFocusOwnerRef = useRef({});
   const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
   const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const backgroundVideoSources = useSiteSettings((s) => s.backgroundVideoSources);
+  const [refreshedCover, setRefreshedCover] = useState("");
+  const coverRetryRef = useRef(false);
   const [videoMuted, setVideoMuted] = useState(true);
   const [coverVideoPlaying, setCoverVideoPlaying] = useState(false);
   const [showSoundControl, setShowSoundControl] = useState(true);
@@ -183,8 +187,37 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const parallax = isDesktop ? Math.min(scrollY * 0.3, MAX_PARALLAX) : 0;
   const activeCover = visibleIdx >= 0 ? allCovers[visibleIdx] || "" : "";
   const activeIsVideo = isVideoUrl(activeCover);
-  const playbackCover = getVideoPlaybackUrl(activeCover, videoProxyMode, videoProxyUrl);
+  const coverSource = backgroundVideoSources[activeCover] || "";
+  const playbackCover = getVideoPlaybackUrl(
+    refreshedCover || activeCover,
+    videoProxyMode,
+    videoProxyUrl
+  );
   const posterCover = allCovers.find((src) => !isVideoUrl(src)) || "";
+
+  useEffect(() => {
+    coverRetryRef.current = false;
+    setRefreshedCover("");
+  }, [activeCover]);
+
+  // 背景视频 403/过期时，用保存的解析源地址重新解析一次，再套当前代理。
+  const handleCoverVideoError = async () => {
+    setMediaLoaded(true);
+    if (!coverSource || coverRetryRef.current) return;
+    coverRetryRef.current = true;
+    try {
+      const res = await fetch(
+        `${getApiUrl()}/video/refresh?sourceUrl=${encodeURIComponent(coverSource)}&skipCache=1`,
+        { cache: "no-store" }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.url) {
+        setRefreshedCover(data.url as string);
+      }
+    } catch {
+      // 保留封面，避免黑屏
+    }
+  };
 
   const handleCoverSoundToggle = () => {
     revealSoundControl();
@@ -233,7 +266,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               onCanPlay={() => setMediaLoaded(true)}
               onPlay={() => setCoverVideoPlaying(true)}
               onPause={() => setCoverVideoPlaying(false)}
-              onError={() => setMediaLoaded(true)}
+              onError={handleCoverVideoError}
               className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
                 mediaLoaded ? "opacity-100" : "opacity-0"
               }`}
@@ -251,7 +284,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               fill
               priority
               onLoad={() => setMediaLoaded(true)}
-              onError={() => setMediaLoaded(true)}
+              onError={handleCoverVideoError}
               className={`object-cover transition-opacity duration-700 ease-out ${
                 mediaLoaded ? "opacity-100" : "opacity-0"
               }`}
