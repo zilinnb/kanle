@@ -39,6 +39,7 @@ export default function ProfileTimeline({
   initialPage,
   ownerId,
 }: ProfileTimelineProps) {
+  const [mounted, setMounted] = useState(false);
   const [posts, setPosts] = useState<Post[]>(initialPosts);
   const [page, setPage] = useState(initialPage);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -53,6 +54,7 @@ export default function ProfileTimeline({
   const router = useRouter();
 
   useEffect(() => {
+    setMounted(true);
     fetchSettings();
   }, [fetchSettings]);
 
@@ -210,6 +212,8 @@ export default function ProfileTimeline({
       <div className="py-12 text-center text-sm text-wechat-time">暂无动态</div>
     );
   }
+
+  if (!mounted) return <div className="min-h-[240px]" />;
 
   return (
     <section>

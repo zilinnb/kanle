@@ -135,7 +135,7 @@ export default async function RootLayout({
           <link rel="stylesheet" href={fontUrl} />
         )}
       </head>
-      <body className="min-h-full bg-white text-wechat-text dark:bg-wechat-bg">
+      <body suppressHydrationWarning className="min-h-full bg-white text-wechat-text dark:bg-wechat-bg">
         {/* 统计 SDK 被网络拦截时，防止 LA.init 抛错影响页面脚本。 */}
         <script
           dangerouslySetInnerHTML={{
