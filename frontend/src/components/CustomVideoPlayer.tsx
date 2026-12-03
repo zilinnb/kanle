@@ -22,6 +22,7 @@ interface CustomVideoPlayerProps {
   src: string;
   poster?: string;
   autoPlay?: boolean;
+  muted?: boolean;
   onError?: () => void;
   onLoaded?: () => void;
   /** 单击视频时的预览回调（用于动态卡片打开大屏播放） */
@@ -49,6 +50,7 @@ export default function CustomVideoPlayer({
   src,
   poster,
   autoPlay = true,
+  muted: mutedProp = false,
   onError,
   onLoaded,
   onPreview,
@@ -75,7 +77,7 @@ export default function CustomVideoPlayer({
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(mutedProp);
   const [fullscreen, setFullscreen] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -458,6 +460,7 @@ export default function CustomVideoPlayer({
         ref={videoRef}
         poster={poster}
         autoPlay={autoPlay}
+        muted={muted}
         loop
         playsInline
         preload="auto"
