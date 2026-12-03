@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getApiUrl } from "./api-fetch";
 import { cdnUrl } from "./upload";
 import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds } from "./season-backgrounds";
 
@@ -49,6 +50,10 @@ interface SiteSettingsState {
   seasonBackgrounds: SeasonBackgrounds;
   /** 图片 CDN 代理地址（空则用原图）。格式：https://cdn.example.com/src= （直接拼接原图地址） */
   cdnProxyUrl: string;
+  /** 视频播放代理模式：direct / local / custom */
+  videoProxyMode: "direct" | "local" | "custom";
+  /** 第三方视频代理地址，支持以 ?url= 或 {url} 结尾 */
+  videoProxyUrl: string;
   loaded: boolean;
   fetchSettings: () => Promise<void>;
   /** 强制重新拉取设置（忽略 loaded 缓存），用于管理员保存后立即生效 */
@@ -101,6 +106,8 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
   siteName: cachedDisplay.siteName,
   faviconUrl: cachedDisplay.faviconUrl,
   cdnProxyUrl: cachedDisplay.cdnProxyUrl,
+  videoProxyMode: "local",
+  videoProxyUrl: "",
   domain: "",
   beian: "",
   beianUrl: "",
@@ -154,6 +161,11 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
         musicAutoplay: data.musicAutoplay ?? false,
         seasonBackgrounds: parseSeasonBackgrounds(data.seasonBackgrounds),
         cdnProxyUrl: data.cdnProxyUrl ?? "",
+        videoProxyMode:
+          data.videoProxyMode === "direct" || data.videoProxyMode === "custom"
+            ? data.videoProxyMode
+            : "local",
+        videoProxyUrl: data.videoProxyUrl ?? "",
         loaded: true,
       });
       cacheDisplay(finalSiteName, finalFaviconUrl, data.cdnProxyUrl ?? cachedDisplay.cdnProxyUrl);
@@ -185,5 +197,39 @@ export function useCdnUrl(): (url: string) => string {
 export function getImageUrl(url: string): string {
   const cdnProxyUrl = useSiteSettings.getState().cdnProxyUrl;
   return withBackendOrigin(cdnUrl(url, cdnProxyUrl));
+}
+
+/**
+ * 根据后台设置返回视频播放地址：
+ * - direct: 平台远程直链
+ * - local: admin.kanle.net 的本站视频代理
+ * - custom: 用户填写的第三方代理（支持 ?url= 或 {url} 占位符）
+ *
+ * 本地 /uploads 视频永远不代理。
+ */
+export function getVideoPlaybackUrl(url: string, mode?: string, customBase?: string): string {
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  // 已经是本站代理地址时不再套一层。
+  if (/\/api\/video\/proxy\?/i.test(url)) return url;
+
+  const state = useSiteSettings.getState();
+  const selectedMode = mode ?? state.videoProxyMode;
+  const base = (customBase ?? state.videoProxyUrl ?? "").trim();
+
+  if (selectedMode === "local") {
+    return `${getApiUrl()}/video/proxy?url=${encodeURIComponent(url)}`;
+  }
+
+  if (selectedMode === "custom" && base) {
+    if (base.includes("{url}")) {
+      return base.replace("{url}", encodeURIComponent(url));
+    }
+    if (/[?&]url=$/i.test(base)) {
+      return `${base}${encodeURIComponent(url)}`;
+    }
+    return `${base}${base.includes("?") ? "&" : "?"}url=${encodeURIComponent(url)}`;
+  }
+
+  return url;
 }
 

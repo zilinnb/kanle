@@ -16,6 +16,7 @@ import {
   releaseMediaAudioFocus,
   subscribeMusicStarted,
 } from "@/lib/media-audio-focus";
+import { getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
 
 interface CustomVideoPlayerProps {
   src: string;
@@ -59,6 +60,12 @@ export default function CustomVideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const focusOwnerRef = useRef({});
   const progressRef = useRef<HTMLDivElement>(null);
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const playbackSrc = useMemo(
+    () => getVideoPlaybackUrl(src, videoProxyMode, videoProxyUrl),
+    [src, videoProxyMode, videoProxyUrl]
+  );
   const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastClickRef = useRef<number>(0);
   const seekingRef = useRef(false);
@@ -389,14 +396,14 @@ export default function CustomVideoPlayer({
     const video = videoRef.current;
     if (!video) return;
     video.setAttribute("referrerpolicy", "no-referrer");
-    if (!src) {
+    if (!playbackSrc) {
       video.removeAttribute("src");
       video.load();
       return;
     }
-    video.src = src;
+    video.src = playbackSrc;
     video.load();
-  }, [src]);
+  }, [playbackSrc]);
 
   // ── 播放进度比例（用于渲染）──
   const playedRatio = useMemo(() => {

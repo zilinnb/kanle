@@ -29,6 +29,7 @@ import {
   BarChart3,
   Sparkles,
   Palette,
+  Video,
 } from "lucide-react";
 import { uploadImage, cdnUrl } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
@@ -65,6 +66,8 @@ interface SiteSettings {
   rssIncludeMoments: boolean;
   doubanId: string;
   cdnProxyUrl: string;
+  videoProxyMode: "direct" | "local" | "custom";
+  videoProxyUrl: string;
   analyticsCode: string;
   laAccessKey: string;
   laSecretKey: string;
@@ -108,6 +111,8 @@ const DEFAULTS: SiteSettings = {
   rssIncludeMoments: true,
   doubanId: "",
   cdnProxyUrl: "",
+  videoProxyMode: "local",
+  videoProxyUrl: "",
   analyticsCode: "",
   laAccessKey: "",
   laSecretKey: "",
@@ -775,6 +780,59 @@ export default function AdminSettings() {
             填写后前端所有图片将经过此代理加载（地址 + 原图URL编码拼接）。留空则使用原图地址。支持格式：<code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">https://gimg0.baidu.com/gimg/app=2001&n=0&g=0n&fmt=jpeg&src=</code>（百度图床）、<code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">https://images.weserv.nl/?url=</code>（weserv）
           </p>
           <CdnTestButton cdnProxyUrl={form.cdnProxyUrl} />
+        </div>
+
+        {/* Video playback proxy config */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Video className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">视频播放代理</h3>
+        </div>
+
+        <div className="mb-6">
+          <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
+            解析视频播放方式
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {([
+              { value: "direct", label: "直链播放" },
+              { value: "local", label: "本站代理" },
+              { value: "custom", label: "第三方代理" },
+            ] as const).map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setForm({ ...form, videoProxyMode: item.value })}
+                className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                  form.videoProxyMode === item.value
+                    ? "border-adm-text bg-adm-text text-white"
+                    : "border-adm-border bg-adm-card text-adm-text-secondary hover:bg-adm-card-hover"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {form.videoProxyMode === "custom" && (
+            <div className="relative mt-3">
+              <Video className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-adm-text-tertiary" />
+              <input
+                type="text"
+                value={form.videoProxyUrl}
+                onChange={(e) => setForm({ ...form, videoProxyUrl: e.target.value })}
+                className="w-full rounded-xl border border-adm-border bg-adm-input py-2.5 pl-10 pr-3 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+                placeholder="https://apii.xianyuw.cn/api/v1/video-proxy?url="
+              />
+            </div>
+          )}
+
+          <p className="mt-1.5 text-xs leading-5 text-adm-text-tertiary">
+            直链：浏览器直接播放抖音/快手 CDN。
+            <br />
+            本站代理：走 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">admin.kanle.net/api/video/proxy?url=</code>。
+            <br />
+            第三方代理：填写接口地址，支持以 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">?url=</code> 或 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">{`{url}`}</code> 结尾。
+          </p>
         </div>
 
         {/* Post display config */}

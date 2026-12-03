@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Volume2, VolumeX } from "lucide-react";
 import { User } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
-import { getImageUrl } from "@/lib/site-settings-store";
+import { getImageUrl, getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
 import { unwrapVideoProxy } from "@/lib/video-url";
 import { isCdnUrl } from "@/lib/upload";
 import {
@@ -55,6 +55,8 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const coverVideoRef = useRef<HTMLVideoElement>(null);
   const coverFocusOwnerRef = useRef({});
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
   const [videoMuted, setVideoMuted] = useState(true);
   const [coverVideoPlaying, setCoverVideoPlaying] = useState(false);
   const [showSoundControl, setShowSoundControl] = useState(true);

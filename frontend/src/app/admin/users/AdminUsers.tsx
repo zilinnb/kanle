@@ -27,6 +27,7 @@ import { resolveAvatar } from "@/lib/avatar";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import MediaPicker from "@/components/MediaPicker";
 import { unwrapVideoProxy } from "@/lib/video-url";
+import { getVideoPlaybackUrl, useSiteSettings } from "@/lib/site-settings-store";
 
 interface User {
   id: string;
@@ -163,13 +164,16 @@ function isVideoAsset(url: string): boolean {
 /** 先设置 referrerpolicy 再挂 src，避免抖音 CDN 收到带站点 Referer 的首个请求。 */
 function VideoPreview({ src, className }: { src: string; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
+  const videoProxyUrl = useSiteSettings((s) => s.videoProxyUrl);
+  const playbackSrc = getVideoPlaybackUrl(src, videoProxyMode, videoProxyUrl);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
     video.setAttribute("referrerpolicy", "no-referrer");
-    video.src = src;
+    video.src = playbackSrc;
     video.load();
-  }, [src]);
+  }, [playbackSrc]);
   return <video ref={ref} muted loop playsInline autoPlay className={className} />;
 }
 
