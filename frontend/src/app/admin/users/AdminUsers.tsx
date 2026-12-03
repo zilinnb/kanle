@@ -349,7 +349,7 @@ function BackgroundImagesEditor({
             </button>
           </div>
           <p className="mt-2 text-[11px] leading-5 text-adm-text-tertiary">
-            解析后使用平台远程视频，不下载、不占空间；每次进入首页会从背景列表随机/固定播放。
+            解析后直接保存平台远程直链，不经过本站代理、不下载、不占空间；直链失效后重新解析一次即可。
           </p>
         </div>
 
