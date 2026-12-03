@@ -33,7 +33,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
   // 获取所有广告数据，前端每次访问随机选择一条（类似微信朋友圈）
   const fetchAds = useCallback(async () => {
     try {
-      const res = await fetch(`${API_URL}/ads`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() });
+      const res = await fetch(`${API_URL}/ads?_=${Date.now()}`, { cache: "no-store", credentials: "include", headers: authFetchHeaders() });
       if (!res.ok) return;
       const json = await res.json();
       setAds(Array.isArray(json.data) ? json.data : []);
@@ -140,7 +140,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
     try {
       const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
       const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
-      const res = await fetch(`${API_URL}/posts?page=${page + 1}&limit=${PAGE_SIZE}${emailQ}`, {
+      const res = await fetch(`${API_URL}/posts?page=${page + 1}&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`, {
         cache: "no-store",
         credentials: "include",
         headers: authFetchHeaders(),
