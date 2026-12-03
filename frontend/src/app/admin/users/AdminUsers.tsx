@@ -183,11 +183,13 @@ function BackgroundImagesEditor({
   onChange,
   token,
   single = false,
+  onVideoSource,
 }: {
   images: string[];
   onChange: (next: string[]) => void;
   token: string;
   single?: boolean;
+  onVideoSource?: (url: string, source: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -238,6 +240,7 @@ function BackgroundImagesEditor({
       // 直接使用解析出的远程直链，不经过本站代理，不占服务器带宽。
       // 直链失效后重新解析一次即可。
       add(data.url);
+      onVideoSource?.(data.url, sourceUrl);
       setParseInput("");
     } catch (err) {
       alert(err instanceof Error ? err.message : "解析失败");
@@ -426,6 +429,7 @@ export default function AdminUsers() {
   const [backgroundImages, setBackgroundImages] = useState<string[]>([]);
   const [backgroundMode, setBackgroundMode] = useState<"fixed" | "random">("random");
   const [backgroundFixed, setBackgroundFixed] = useState("");
+  const [backgroundVideoSources, setBackgroundVideoSources] = useState<Record<string, string>>({});
   const [password, setPassword] = useState({
     oldPassword: "",
     newPassword: "",
@@ -499,6 +503,22 @@ export default function AdminUsers() {
         setBackgroundMode(mode);
         setBackgroundFixed(fixed);
         setBackgroundImages(finalRandom);
+
+        let sourceMap: Record<string, string> = {};
+        try {
+          const parsedSources =
+            typeof settings?.backgroundVideoSources === "string"
+              ? JSON.parse(settings.backgroundVideoSources)
+              : settings?.backgroundVideoSources;
+          if (parsedSources && typeof parsedSources === "object" && !Array.isArray(parsedSources)) {
+            sourceMap = Object.fromEntries(
+              Object.entries(parsedSources).filter(([, value]) => typeof value === "string")
+            ) as Record<string, string>;
+          }
+        } catch {
+          sourceMap = {};
+        }
+        setBackgroundVideoSources(sourceMap);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -530,6 +550,7 @@ export default function AdminUsers() {
         backgroundMode,
         backgroundFixed,
         backgroundRandom: JSON.stringify(backgroundImages),
+        backgroundVideoSources: JSON.stringify(backgroundVideoSources),
         // 兼容旧版前端/旧数据
         backgroundImages: JSON.stringify(activeBackgrounds),
       }),
@@ -707,9 +728,17 @@ export default function AdminUsers() {
                 // 避免切换回随机模式后删掉的视频/图片又出现。
                 if (backgroundFixed && backgroundFixed !== nextFixed) {
                   setBackgroundImages((prev) => prev.filter((url) => url !== backgroundFixed));
+                  setBackgroundVideoSources((prev) => {
+                    const copy = { ...prev };
+                    delete copy[backgroundFixed];
+                    return copy;
+                  });
                 }
                 setBackgroundFixed(nextFixed);
               }}
+              onVideoSource={(url, source) =>
+                setBackgroundVideoSources((prev) => ({ ...prev, [url]: source }))
+              }
               token={token || ""}
             />
           ) : (
@@ -720,8 +749,18 @@ export default function AdminUsers() {
                 if (backgroundFixed && removed.includes(backgroundFixed)) {
                   setBackgroundFixed("");
                 }
+                if (removed.length > 0) {
+                  setBackgroundVideoSources((prev) => {
+                    const copy = { ...prev };
+                    removed.forEach((url) => delete copy[url]);
+                    return copy;
+                  });
+                }
                 setBackgroundImages(next);
               }}
+              onVideoSource={(url, source) =>
+                setBackgroundVideoSources((prev) => ({ ...prev, [url]: source }))
+              }
               token={token || ""}
             />
           )}
