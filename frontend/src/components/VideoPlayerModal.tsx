@@ -304,11 +304,11 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
           )}
 
           {/* 加载覆盖层：仿 X/Twitter 的柔和呼吸，不放图标/文字/圆圈 */}
-          {(phase === "fetch" || phase === "load") && (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              <div className="kanle-video-breathe absolute inset-0" />
-            </div>
-          )}
+          <div
+            className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${
+              phase === "fetch" || phase === "load" ? "kanle-video-breathe" : "opacity-0"
+            }`}
+          />
 
           {/* 错误状态 */}
           {phase === "error" && (
