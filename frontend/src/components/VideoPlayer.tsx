@@ -186,7 +186,8 @@ function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPrevie
       <CustomVideoPlayer
         src={directUrl}
         poster={cover}
-        autoPlay={false}
+        autoPlay={minimal}
+        muted={minimal}
         onPreview={handlePreview}
         previewOnClick={!!onPreview}
         controls={!minimal}
@@ -341,7 +342,7 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
     if (!directUrl || !visible || loaded || fallbackToThumbnail || refreshing) return;
     const timer = setTimeout(() => {
       if (!retriedRef.current) void refreshAfterError();
-    }, 8000);
+    }, 5000);
     return () => clearTimeout(timer);
   }, [directUrl, visible, loaded, fallbackToThumbnail, refreshing, refreshAfterError]);
 
@@ -393,6 +394,7 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
         src={directUrl}
         poster={cover}
         autoPlay={false}
+        muted
         onLoaded={() => setLoaded(true)}
         onError={refreshAfterError}
         onPreview={onOpenModal}
