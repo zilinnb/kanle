@@ -31,7 +31,11 @@ const MAX_PARALLAX = 40;
 let cachedCoverIdx = -1;
 
 function isVideoUrl(url: string): boolean {
-  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+  return (
+    /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
+    /\/api\/video\/proxy\?/i.test(url) ||
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url)
+  );
 }
 
 export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeaderProps) {

@@ -20,6 +20,7 @@ import {
   Library,
   Plus,
   Trash2,
+  Link2,
 } from "lucide-react";
 import { uploadImage, uploadVideo, toAbsoluteUrl } from "@/lib/upload";
 import { resolveAvatar } from "@/lib/avatar";
@@ -150,7 +151,11 @@ function ImageField({
 
 /** 多张背景图/视频编辑器：每次页面刷新随机展示一个 */
 function isVideoAsset(url: string): boolean {
-  return /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url);
+  return (
+    /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
+    /\/api\/video\/proxy\?/i.test(url) ||
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url)
+  );
 }
 
 function BackgroundImagesEditor({
@@ -168,6 +173,8 @@ function BackgroundImagesEditor({
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
+  const [parseInput, setParseInput] = useState("");
+  const [parsing, setParsing] = useState(false);
 
   const add = (url: string) => {
     onChange(single ? [url] : [...images, url]);
@@ -192,6 +199,31 @@ function BackgroundImagesEditor({
     if (!url) return;
     add(url);
     setUrlInput("");
+  };
+
+  const parseShortVideo = async () => {
+    const sourceUrl = parseInput.trim();
+    if (!sourceUrl || parsing) return;
+    setParsing(true);
+    try {
+      const res = await apiFetch("/video/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sourceUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        throw new Error(data?.message || "解析失败，请检查链接");
+      }
+      // 使用服务端代理地址：抖音/快手 CDN 有防盗链，直链会 403。
+      // 只保存远程地址，不下载视频，不占服务器空间。
+      add(`/api/video/proxy?url=${encodeURIComponent(data.url)}`);
+      setParseInput("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "解析失败");
+    } finally {
+      setParsing(false);
+    }
   };
 
   const removeAt = (idx: number) => {
@@ -283,6 +315,41 @@ function BackgroundImagesEditor({
             添加
           </button>
         </div>
+
+        {/* 短视频链接解析：抖音/快手/小红书，解析后只保存远程地址 */}
+        <div className="rounded-xl border border-dashed border-adm-border bg-adm-input/60 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-adm-text">
+            <Link2 className="h-3.5 w-3.5" />
+            短视频链接解析为背景
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={parseInput}
+              onChange={(e) => setParseInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void parseShortVideo();
+                }
+              }}
+              placeholder="粘贴抖音 / 快手 / 小红书分享链接"
+              className="flex-1 rounded-xl border border-adm-border bg-adm-input px-3 py-2 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+            />
+            <button
+              type="button"
+              onClick={() => void parseShortVideo()}
+              disabled={!parseInput.trim() || parsing}
+              className="flex shrink-0 items-center gap-1 rounded-lg bg-adm-text px-3 py-2 text-xs font-medium text-white transition-opacity hover:opacity-85 disabled:opacity-50"
+            >
+              {parsing ? "解析中..." : "解析并添加"}
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] leading-5 text-adm-text-tertiary">
+            解析后使用平台远程视频，不下载、不占空间；每次进入首页会从背景列表随机/固定播放。
+          </p>
+        </div>
+
         <div className="flex gap-2">
           <button
             type="button"
