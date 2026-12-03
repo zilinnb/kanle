@@ -259,8 +259,9 @@ SiteSetting.init(
       defaultValue: "random",
     },
     backgroundFixed: {
-      type: DataTypes.STRING(500),
-      allowNull: false,
+      // 解析出的抖音/快手直链经常超过 500 字符，用 TEXT 避免保存 400。
+      type: DataTypes.TEXT,
+      allowNull: true,
       defaultValue: "",
     },
     backgroundRandom: {
