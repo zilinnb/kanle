@@ -303,18 +303,10 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
             </div>
           )}
 
-          {/* 加载覆盖层（fetch / load 阶段）：脉冲圆环 + 文字 */}
+          {/* 加载覆盖层：仿 X/Twitter 的柔和呼吸，不放图标/文字/圆圈 */}
           {(phase === "fetch" || phase === "load") && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="flex flex-col items-center gap-3">
-                <div className="relative flex h-12 w-12 items-center justify-center">
-                  <div className="absolute h-11 w-11 rounded-full bg-white/10 animate-breathe" />
-                  <div className="relative h-3 w-3 rounded-full bg-white/90 animate-breathe" />
-                </div>
-                <span className="text-xs text-white/70 animate-breathe">
-                  {phase === "fetch" ? "正在解析视频..." : "正在加载视频..."}
-                </span>
-              </div>
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div className="kanle-video-breathe absolute inset-0" />
             </div>
           )}
 
