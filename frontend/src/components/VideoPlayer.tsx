@@ -111,11 +111,11 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
   // local state：Modal 解析成功后更新，让卡片信息跟着刷新
   const [videoData, setVideoData] = useState<PostVideo>(video);
 
-  // 解析成功后：更新 local state（后端 /posts/:id/refresh-video 已负责持久化 + ISR 重验证）
+  // 解析成功后只更新当前视频卡片的本地数据。
+  // 不要在这里派发 post-published：那会让 PostList 重置到第一页并 router.refresh()，
+  // 用户下滑加载更多时会被反复拉回顶部，造成“横跳/反复刷新”。
   const handleRefreshed = useCallback((fresh: PostVideo) => {
     setVideoData(fresh);
-    // 通知 PostList 触发 router.refresh()，让页面其他位置同步最新数据
-    window.dispatchEvent(new CustomEvent("post-published"));
   }, []);
 
   // ── B站嵌入：iframe（进入视口自动播放，离开暂停）──
