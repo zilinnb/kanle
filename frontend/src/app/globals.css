@@ -2620,12 +2620,14 @@ body:has(.kanle-dock-panel.is-all) #misc {
 }
 /* Twitter/X 风格视频加载：无图标、无文字、无圆圈的柔和呼吸遮罩 */
 @keyframes kanle-video-breathe {
-  0%, 100% { opacity: 0.08; }
-  48%, 54% { opacity: 0.86; }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 .kanle-video-breathe {
-  /* 视频加载/缓冲：整块画面呼吸式压黑再恢复，无圆形/图标/文字 */
+  /* 加载时全黑呼吸，加载完成后由 opacity 过渡慢慢露出第一帧 */
   background: #000;
+  opacity: 1;
   animation: kanle-video-breathe 2s ease-in-out infinite;
+  transition: opacity 0.75s ease;
   will-change: opacity;
 }
