@@ -26,6 +26,7 @@ import { uploadImage, uploadVideo, toAbsoluteUrl } from "@/lib/upload";
 import { resolveAvatar } from "@/lib/avatar";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import MediaPicker from "@/components/MediaPicker";
+import { unwrapVideoProxy } from "@/lib/video-url";
 
 interface User {
   id: string;
@@ -154,7 +155,8 @@ function isVideoAsset(url: string): boolean {
   return (
     /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
     /\/api\/video\/proxy\?/i.test(url) ||
-    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url)
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url) ||
+    /(douyinvod|bytecdn|kwaicdn|yximgs)\./i.test(url)
   );
 }
 
@@ -215,9 +217,9 @@ function BackgroundImagesEditor({
       if (!res.ok || !data?.url) {
         throw new Error(data?.message || "解析失败，请检查链接");
       }
-      // 使用服务端代理地址：抖音/快手 CDN 有防盗链，直链会 403。
-      // 只保存远程地址，不下载视频，不占服务器空间。
-      add(`/api/video/proxy?url=${encodeURIComponent(data.url)}`);
+      // 直接使用解析出的远程直链，不经过本站代理，不占服务器带宽。
+      // 直链失效后重新解析一次即可。
+      add(data.url);
       setParseInput("");
     } catch (err) {
       alert(err instanceof Error ? err.message : "解析失败");
@@ -257,7 +259,8 @@ function BackgroundImagesEditor({
             >
               {isVideoAsset(url) ? (
                 <video
-                  src={toAbsoluteUrl(url)}
+                  src={toAbsoluteUrl(unwrapVideoProxy(url))}
+                  {...({ referrerPolicy: "no-referrer" } as any)}
                   muted
                   loop
                   playsInline
@@ -266,7 +269,7 @@ function BackgroundImagesEditor({
                 />
               ) : (
                 <Image
-                  src={toAbsoluteUrl(url)}
+                  src={toAbsoluteUrl(unwrapVideoProxy(url))}
                   alt={`背景图 ${idx + 1}`}
                   fill
                   className="object-cover"

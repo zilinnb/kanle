@@ -7,6 +7,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { User } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
 import { getImageUrl } from "@/lib/site-settings-store";
+import { unwrapVideoProxy } from "@/lib/video-url";
 import { isCdnUrl } from "@/lib/upload";
 import {
   acquireMediaAudioFocus,
@@ -34,7 +35,8 @@ function isVideoUrl(url: string): boolean {
   return (
     /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
     /\/api\/video\/proxy\?/i.test(url) ||
-    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url)
+    /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url) ||
+    /(douyinvod|bytecdn|kwaicdn|yximgs)\./i.test(url)
   );
 }
 
@@ -45,6 +47,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   // 所有封面图转为绝对 URL
   const allCovers = (coverUrls && coverUrls.length > 0 ? coverUrls : [user.cover])
     .map(getImageUrl)
+    .map(unwrapVideoProxy)
     .filter(Boolean);
 
   // 可见背景索引：-1 表示还没选好；本次页面加载内固定，不再自动轮换
@@ -209,6 +212,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               key={activeCover}
               src={activeCover}
               poster={posterCover || undefined}
+              {...({ referrerPolicy: "no-referrer" } as any)}
               autoPlay
               muted={videoMuted}
               loop

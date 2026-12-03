@@ -7,6 +7,7 @@ import type { PostVideo } from "@/lib/mock-data";
 import { toAbsoluteUrl } from "@/lib/upload";
 import CustomVideoPlayer from "./CustomVideoPlayer";
 import { getApiUrl } from "@/lib/api-fetch";
+import { unwrapVideoProxy } from "@/lib/video-url";
 
 const API_URL = getApiUrl();
 
@@ -53,7 +54,7 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
   const [closing, setClosing] = useState(false);
   // 自动重试标记：链接过期时自动重新解析一次（跳过缓存），失败再显示错误
   const autoRetriedRef = useRef(false);
-  // 记录初始是否已有可尝试的 URL（http / /api/video/proxy / 本地上传路径都算），
+  // 记录初始是否已有可尝试的 URL（http 直链 / 本地上传路径都算），
   // 有就先直接加载，只有加载失败才重新解析，避免每次打开都重复解析。
   const hasInitialValidUrl = Boolean(video.url && video.url.trim());
 
@@ -188,10 +189,9 @@ export default function VideoPlayerModal({ video, onClose, postId, onRefreshed, 
 
   const currentVideo = freshVideo || video;
   const cover = currentVideo.cover ? toAbsoluteUrl(currentVideo.cover) : undefined;
-  const rawUrl = toAbsoluteUrl(currentVideo.url || "");
-  const videoSrc = rawUrl.startsWith("http")
-    ? `${API_URL}/video/proxy?url=${encodeURIComponent(rawUrl)}`
-    : rawUrl;
+  const rawUrl = unwrapVideoProxy(toAbsoluteUrl(currentVideo.url || ""));
+  // 直接播放解析出的平台远程链接，不经过本站代理。
+  const videoSrc = rawUrl;
   const likeText = formatLike(currentVideo.like);
 
   // 信息条跳转 URL（http 前缀补全）

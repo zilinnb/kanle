@@ -8,6 +8,7 @@ import { useAutoplayOnVisible } from "@/lib/use-autoplay-on-visible";
 import VideoPlayerModal from "./VideoPlayerModal";
 import CustomVideoPlayer from "./CustomVideoPlayer";
 import { getApiUrl } from "@/lib/api-fetch";
+import { unwrapVideoProxy } from "@/lib/video-url";
 
 const API_URL = getApiUrl();
 
@@ -259,11 +260,10 @@ interface ParsedInlineVideoProps {
 }
 
 function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minimal = false, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
-  const rawUrl = toAbsoluteUrl(video.url || "");
-  // 解析出来的抖音/快手 CDN 链接需要走服务端代理，否则浏览器会 403 或黑屏。
-  const directUrl = rawUrl.startsWith("http")
-    ? `${API_URL}/video/proxy?url=${encodeURIComponent(rawUrl)}`
-    : rawUrl;
+  const rawUrl = unwrapVideoProxy(toAbsoluteUrl(video.url || ""));
+  // 解析视频直接使用平台远程直链，不经过本站代理，避免占用服务器带宽。
+  // 直链过期时，下面的自动 refresh 会重新解析一次。
+  const directUrl = rawUrl;
   const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   const [fallbackToThumbnail, setFallbackToThumbnail] = useState(false);

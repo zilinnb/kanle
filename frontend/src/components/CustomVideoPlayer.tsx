@@ -416,6 +416,7 @@ export default function CustomVideoPlayer({
         ref={videoRef}
         src={src}
         poster={poster}
+        {...({ referrerPolicy: "no-referrer" } as any)}
         autoPlay={autoPlay}
         loop
         playsInline
