@@ -2624,8 +2624,8 @@ body:has(.kanle-dock-panel.is-all) #misc {
   50% { opacity: 0.55; }
 }
 .kanle-video-breathe {
-  /* 加载时全黑呼吸，加载完成后由 opacity 过渡慢慢露出第一帧 */
-  background: #000;
+  /* 加载时黑色呼吸；保留一点透明度，避免连封面都看不见 */
+  background: rgba(0, 0, 0, 0.82);
   opacity: 1;
   animation: kanle-video-breathe 2s ease-in-out infinite;
   transition: opacity 0.75s ease;
