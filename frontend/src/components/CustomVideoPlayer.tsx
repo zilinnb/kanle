@@ -25,6 +25,7 @@ interface CustomVideoPlayerProps {
   muted?: boolean;
   onError?: () => void;
   onLoaded?: () => void;
+  onStalled?: () => void;
   /** 单击视频时的预览回调（用于动态卡片打开大屏播放） */
   onPreview?: () => void;
   /** true 时单击打开预览，而不是切换播放/暂停 */
@@ -52,6 +53,7 @@ export default function CustomVideoPlayer({
   autoPlay = true,
   muted: mutedProp = false,
   onError,
+  onStalled,
   onLoaded,
   onPreview,
   previewOnClick = false,
@@ -86,6 +88,7 @@ export default function CustomVideoPlayer({
   const [isTouch, setIsTouch] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [ready, setReady] = useState(false);
+  const stalledFiredRef = useRef(false);
 
   // ── 触摸设备检测 ──
   useEffect(() => {
@@ -425,6 +428,21 @@ export default function CustomVideoPlayer({
     video.src = playbackSrc;
     video.load();
   }, [playbackSrc]);
+
+  // 长时间没有画面/一直缓冲时通知外部重新解析（8 秒）。
+  useEffect(() => {
+    if (ready && !buffering) {
+      stalledFiredRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!stalledFiredRef.current) {
+        stalledFiredRef.current = true;
+        onStalled?.();
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [ready, buffering, playbackSrc, onStalled]);
 
   // ── 播放进度比例（用于渲染）──
   const playedRatio = useMemo(() => {
