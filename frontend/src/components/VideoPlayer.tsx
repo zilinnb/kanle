@@ -397,6 +397,7 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
         muted
         onLoaded={() => setLoaded(true)}
         onError={refreshAfterError}
+        onStalled={refreshAfterError}
         onPreview={onOpenModal}
         previewOnClick
         controls={!minimal}
