@@ -24,7 +24,7 @@ export default function SidebarMode({ owner, withArticleList = true }: { owner: 
     return (
       <>
         <Sidebar owner={owner} />
-        <ArticleListSidebar />
+        {withArticleList && <ArticleListSidebar />}
       </>
     );
   }
@@ -32,7 +32,7 @@ export default function SidebarMode({ owner, withArticleList = true }: { owner: 
   return (
     <>
       <LegacySidebar owner={owner} />
-      <LegacyArticleListSidebar />
+      {withArticleList && <LegacyArticleListSidebar />}
     </>
   );
 }
