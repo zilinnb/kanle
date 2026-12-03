@@ -1200,6 +1200,7 @@ export function PublishModal({
   );
   const [musicPlugins, setMusicPlugins] = useState<{ platform: string; name: string; primaryKey?: string[] }[]>([]);
   const [selectedPlatform, setSelectedPlatform] = useState("");
+  const [activeMusicPlatform, setActiveMusicPlatform] = useState("all");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -1432,25 +1433,37 @@ export function PublishModal({
   // 搜索歌曲
   const handleSearch = async () => {
     const kw = searchKeyword.trim();
-    if (!kw || !selectedPlatform) return;
+    if (!kw || musicPlugins.length === 0) return;
     setSearching(true);
     setError("");
     setSearchResults([]);
+    setActiveMusicPlatform("all");
     try {
-      const res = await fetch(
-        `${API_URL}/music/search?platform=${encodeURIComponent(selectedPlatform)}&keyword=${encodeURIComponent(kw)}&page=1&type=music`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const settled = await Promise.allSettled(
+        musicPlugins.map(async (plugin) => {
+          const res = await fetch(
+            `${API_URL}/music/search?platform=${encodeURIComponent(plugin.platform)}&keyword=${encodeURIComponent(kw)}&page=1&type=music`,
+            { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
+          );
+          const data = res.ok ? await res.json() : null;
+          return {
+            platform: plugin.platform,
+            sourceName: plugin.name,
+            items: Array.isArray(data?.data) ? data.data : [],
+          };
+        })
       );
-      if (res.ok) {
-        const data = await res.json();
-        setSearchResults(data.data || []);
-        if (!data.data || data.data.length === 0) {
-          setError("未找到相关歌曲");
-        }
-      } else {
-        const err = await res.json().catch(() => ({ message: "搜索失败" }));
-        setError(err.message || "搜索失败");
-      }
+      const merged = settled.flatMap((entry) =>
+        entry.status === "fulfilled"
+          ? entry.value.items.map((item: any) => ({
+              ...item,
+              __platform: entry.value.platform,
+              __sourceName: entry.value.sourceName,
+            }))
+          : []
+      );
+      setSearchResults(merged);
+      if (merged.length === 0) setError("未找到相关歌曲");
     } catch {
       setError("网络错误");
     } finally {
@@ -1467,7 +1480,9 @@ export function PublishModal({
       // 提取搜索结果中的所有插件特定字段（非标准字段），作为 extra 透传
       const standardFields = new Set([
         "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
+        "__platform", "__sourceName",
       ]);
+      const platform = item.__platform || selectedPlatform;
       const extra: Record<string, any> = {};
       for (const [k, v] of Object.entries(item)) {
         if (!standardFields.has(k) && v != null && v !== "") {
@@ -1479,7 +1494,7 @@ export function PublishModal({
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           id: String(item.id),
-          platform: selectedPlatform,
+          platform,
           extra,
           title: item.title,
           artist: item.artist,
@@ -1498,7 +1513,7 @@ export function PublishModal({
           cover: item.artwork || data.cover || "",
           url: data.mp3url || "",
           source: "musicfree",
-          platform: selectedPlatform,
+          platform,
           musicId: String(item.id),
           extra: finalExtra,
         });
@@ -1728,6 +1743,17 @@ export function PublishModal({
   const imgCount = images.length;
   const audioBase = API_URL.replace("/api", "");
   const { closing, handleClose } = useExitAnimation(onClose, 250);
+  const musicResultGroups = Object.entries(
+    searchResults.reduce<Record<string, any[]>>((groups, item) => {
+      const platform = item.__platform || selectedPlatform || "unknown";
+      (groups[platform] ||= []).push(item);
+      return groups;
+    }, {})
+  );
+  const visibleMusicGroups =
+    activeMusicPlatform === "all"
+      ? musicResultGroups
+      : musicResultGroups.filter(([platform]) => platform === activeMusicPlatform);
 
   if (typeof document === "undefined") return null;
   return createPortal(
@@ -2464,20 +2490,9 @@ export function PublishModal({
               ) : (
                 <>
                   <div className="mb-3 space-y-2">
-                    <select
-                      value={selectedPlatform}
-                      onChange={(e) => {
-                        setSelectedPlatform(e.target.value);
-                        setSearchResults([]);
-                      }}
-                      className="w-full rounded-lg border border-black/5 bg-wechat-bubble px-3 py-2.5 text-sm text-wechat-text focus:outline-none dark:border-white/5 dark:bg-white/5 dark:text-gray-200"
-                    >
-                      {musicPlugins.map((p) => (
-                        <option key={p.platform} value={p.platform}>
-                          {PLATFORM_MAP[p.platform] ? `${p.name}（${PLATFORM_MAP[p.platform]}）` : p.name}
-                        </option>
-                      ))}
-                    </select>
+                    <p className="text-[11px] text-wechat-time">
+                      已加载 {musicPlugins.length} 个音源 · 搜索后按平台分类
+                    </p>
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -2512,39 +2527,73 @@ export function PublishModal({
                         ))}
                       </div>
                     )}
-                    {!searching && searchResults.length > 0 && (
-                      <div className="space-y-1">
-                        {searchResults.map((item, i) => (
+                    {!searching && musicResultGroups.length > 0 && (
+                      <div className="space-y-4">
+                        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                           <button
-                            key={`${item.id}-${i}`}
-                            onClick={() => handlePickSong(item)}
-                            disabled={loadingMusic}
-                            className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-wechat-bubble disabled:opacity-50 dark:hover:bg-white/5"
+                            type="button"
+                            onClick={() => setActiveMusicPlatform("all")}
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                              activeMusicPlatform === "all"
+                                ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                                : "bg-wechat-bubble text-wechat-text-secondary hover:bg-wechat-hover dark:bg-white/5 dark:text-gray-300"
+                            }`}
                           >
-                            {item.artwork ? (
-                              <LazyImage src={toHttps(item.artwork)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-wechat-bubble dark:bg-white/5">
-                                <Music className="h-4 w-4 text-wechat-time" />
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm text-wechat-text dark:text-gray-200">
-                                {item.title}
-                              </p>
-                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                <span className="truncate text-xs text-wechat-time">
-                                  {item.artist}
-                                  {item.album ? ` · ${item.album}` : ""}
-                                </span>
-                                {item.sourceLabel && (
-                                  <span className="shrink-0 rounded bg-wechat-bubble px-1.5 py-0.5 text-[10px] leading-none text-wechat-text-secondary dark:bg-white/10 dark:text-gray-300">
-                                    {item.sourceLabel}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
+                            全部 {searchResults.length}
                           </button>
+                          {musicResultGroups.map(([platform, items]) => (
+                            <button
+                              key={platform}
+                              type="button"
+                              onClick={() => setActiveMusicPlatform(platform)}
+                              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                activeMusicPlatform === platform
+                                  ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                                  : "bg-wechat-bubble text-wechat-text-secondary hover:bg-wechat-hover dark:bg-white/5 dark:text-gray-300"
+                              }`}
+                            >
+                              {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform} {items.length}
+                            </button>
+                          ))}
+                        </div>
+                        {visibleMusicGroups.map(([platform, items]) => (
+                          <div key={platform}>
+                            <div className="mb-1.5 flex items-center gap-2 px-1">
+                              <span className="text-xs font-semibold text-wechat-text dark:text-gray-200">
+                                {PLATFORM_MAP[platform] || items[0]?.__sourceName || platform}
+                              </span>
+                              <span className="text-[10px] text-wechat-time">{items.length} 首</span>
+                            </div>
+                            <div className="space-y-1">
+                              {items.map((item, i) => (
+                                <button
+                                  key={`${platform}-${item.id}-${i}`}
+                                  onClick={() => handlePickSong(item)}
+                                  disabled={loadingMusic}
+                                  className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-wechat-bubble disabled:opacity-50 dark:hover:bg-white/5"
+                                >
+                                  {item.artwork ? (
+                                    <LazyImage src={toHttps(item.artwork)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
+                                  ) : (
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-wechat-bubble dark:bg-white/5">
+                                      <Music className="h-4 w-4 text-wechat-time" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm text-wechat-text dark:text-gray-200">
+                                      {item.title}
+                                    </p>
+                                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                      <span className="truncate text-xs text-wechat-time">
+                                        {item.artist}
+                                        {item.album ? ` · ${item.album}` : ""}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         ))}
                       </div>
                     )}
