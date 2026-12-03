@@ -35,6 +35,7 @@ function isVideoUrl(url: string): boolean {
   return (
     /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url) ||
     /\/api\/video\/proxy\?/i.test(url) ||
+    /\/api\/proxy\/download\?/i.test(url) ||
     /(mime_type=video|video_mp4|\.m3u8)(\?|#|&|$)/i.test(url) ||
     /(douyinvod|bytecdn|kwaicdn|yximgs)\./i.test(url)
   );
