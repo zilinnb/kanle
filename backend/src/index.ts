@@ -41,8 +41,11 @@ app.use(
     origin:
       process.env.NODE_ENV === "production"
         ? (origin, callback) => {
-            // 无 Origin 的请求（SSR、curl、服务端调用）直接放行
-            if (!origin || clientOrigins.includes(origin.replace(/\/$/, ""))) {
+            // 无 Origin 的请求（SSR、curl、服务端调用）直接放行；
+            // kanle.net 及其子域始终允许，避免 CLIENT_URL 配置遗漏导致线上 CORS。
+            const normalized = origin?.replace(/\/$/, "") || "";
+            const isKanleOrigin = /^https:\/\/([a-z0-9-]+\.)?kanle\.net$/i.test(normalized);
+            if (!origin || clientOrigins.includes(normalized) || isKanleOrigin) {
               callback(null, true);
             } else {
               callback(null, false);
@@ -52,6 +55,20 @@ app.use(
     credentials: true,
   })
 );
+// CDN 可能缓存来自 SSR/curl（没有 Origin）的响应，再把这份响应返回给
+// 浏览器；此时 cors 中间件不会写 Access-Control-Allow-Origin，导致前端
+// 偶发 CORS 报错。这里给无 Origin 的响应补上生产站点，并声明 Vary: Origin。
+app.use((req, res, next) => {
+  res.setHeader("Vary", "Origin");
+  if (!req.headers.origin) {
+    res.setHeader("Access-Control-Allow-Origin", "https://kanle.net");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  }
+  next();
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
