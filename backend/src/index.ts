@@ -183,6 +183,8 @@ async function bootstrap() {
       await ensureColumn("site_settings", "videoProxyMode", "VARCHAR(20) NOT NULL DEFAULT 'local'");
       await ensureColumn("site_settings", "videoProxyUrl", "TEXT NULL");
       await sequelize.query("UPDATE `site_settings` SET `videoProxyUrl` = '' WHERE `videoProxyUrl` IS NULL");
+      await ensureColumn("site_settings", "backgroundVideoSources", "TEXT NULL");
+      await sequelize.query("UPDATE `site_settings` SET `backgroundVideoSources` = '{}' WHERE `backgroundVideoSources` IS NULL");
     } catch (e) {
       console.warn("Migration check for video proxy columns skipped:", (e as Error).message);
     }
