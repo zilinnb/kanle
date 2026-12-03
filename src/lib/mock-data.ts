@@ -462,7 +462,7 @@ export const MUSIC_PLUGIN_LABELS: Record<string, string> = {
 };
 
 /** 插件内部真实来源代码 → 平台名（蓝克音乐等多源聚合插件使用） */
-const MUSIC_SOURCE_LABELS: Record<string, string> = {
+export const MUSIC_SOURCE_LABELS: Record<string, string> = {
   tx: "QQ音乐",
   qq: "QQ音乐",
   wy: "网易云音乐",

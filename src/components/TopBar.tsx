@@ -42,7 +42,7 @@ import {
 import { cravatarUrl } from "@/lib/avatar";
 import { getGlobalAudio } from "@/lib/global-audio";
 import { useMusicPlayer } from "@/lib/music-player-store";
-import { Post, MUSIC_PLUGIN_LABELS, type PostLocation, type PostImage, type PostVideo, type PostDouban } from "@/lib/mock-data";
+import { Post, MUSIC_PLUGIN_LABELS, MUSIC_SOURCE_LABELS, type PostLocation, type PostImage, type PostVideo, type PostDouban } from "@/lib/mock-data";
 import { isLivePhoto, getImageSrc } from "@/lib/post-image";
 import { uploadImage, toHttps } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
@@ -1459,10 +1459,10 @@ export function PublishModal({
               ...item,
               __platform: entry.value.platform,
               __sourceName: entry.value.sourceName,
-              __sourceKey: item.source || item.sourceLabel || entry.value.platform,
+              __sourceKey: item.source || String(item.id || "").split("|")[0] || item.sourceLabel || entry.value.platform,
               __sourceLabel:
                 item.sourceLabel ||
-                PLATFORM_MAP[item.source] ||
+                MUSIC_SOURCE_LABELS[item.source] || MUSIC_SOURCE_LABELS[String(item.id || "").split("|")[0]] ||
                 item.source ||
                 entry.value.sourceName,
             }))
@@ -2519,7 +2519,7 @@ export function PublishModal({
                   </div>
 
                   {/* Search results */}
-                  <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                     {searching && (
                       <div className="space-y-2">
                         {[...Array(4)].map((_, i) => (

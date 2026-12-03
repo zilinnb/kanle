@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, X, Music, Upload, ImagePlus, Search } from "lucide-react";
 import type { PostMusic } from "@/lib/mock-data";
-import { MUSIC_PLUGIN_LABELS } from "@/lib/mock-data";
+import { MUSIC_PLUGIN_LABELS, MUSIC_SOURCE_LABELS } from "@/lib/mock-data";
 import { uploadImage, toAbsoluteUrl, toHttps } from "@/lib/upload";
 import LyricEditor from "@/components/LyricEditor";
 import AdminModal from "./AdminModal";
@@ -129,10 +129,10 @@ export default function MusicPanel({
               ...item,
               __platform: entry.value.platform,
               __sourceName: entry.value.sourceName,
-              __sourceKey: item.source || item.sourceLabel || entry.value.platform,
+              __sourceKey: item.source || String(item.id || "").split("|")[0] || item.sourceLabel || entry.value.platform,
               __sourceLabel:
                 item.sourceLabel ||
-                PLATFORM_MAP[item.source] ||
+                MUSIC_SOURCE_LABELS[item.source] || MUSIC_SOURCE_LABELS[String(item.id || "").split("|")[0]] ||
                 item.source ||
                 entry.value.sourceName,
             }))
