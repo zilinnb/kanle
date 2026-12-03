@@ -700,13 +700,27 @@ export default function AdminUsers() {
             <BackgroundImagesEditor
               single
               images={backgroundFixed ? [backgroundFixed] : []}
-              onChange={(next) => setBackgroundFixed(next[0] || "")}
+              onChange={(next) => {
+                const nextFixed = next[0] || "";
+                // 删除固定背景时，同时从随机列表移除同一个素材，
+                // 避免切换回随机模式后删掉的视频/图片又出现。
+                if (backgroundFixed && backgroundFixed !== nextFixed) {
+                  setBackgroundImages((prev) => prev.filter((url) => url !== backgroundFixed));
+                }
+                setBackgroundFixed(nextFixed);
+              }}
               token={token || ""}
             />
           ) : (
             <BackgroundImagesEditor
               images={backgroundImages}
-              onChange={setBackgroundImages}
+              onChange={(next) => {
+                const removed = backgroundImages.filter((url) => !next.includes(url));
+                if (backgroundFixed && removed.includes(backgroundFixed)) {
+                  setBackgroundFixed("");
+                }
+                setBackgroundImages(next);
+              }}
               token={token || ""}
             />
           )}
@@ -714,7 +728,7 @@ export default function AdminUsers() {
           <p className="mt-2 text-xs leading-5 text-adm-text-tertiary">
             {backgroundMode === "fixed"
               ? "固定模式：只显示这一张图片/视频，每次刷新都不变。"
-              : "随机模式：每次刷新从下面的素材中随机选一个；切换回固定模式不会丢失这些素材。"}
+              : "随机模式：每次刷新从下面的素材中随机选一个；切换模式会保留剩余素材，但删除会同时从固定/随机两种模式移除。"}
             视频会静音循环播放，访客点击封面左下角按钮可开启声音。
           </p>
         </div>
