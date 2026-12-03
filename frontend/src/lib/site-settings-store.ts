@@ -55,6 +55,8 @@ interface SiteSettingsState {
   videoProxyMode: "direct" | "local" | "custom";
   /** 第三方视频代理地址，支持以 ?url= 或 {url} 结尾 */
   videoProxyUrl: string;
+  /** 背景视频播放地址 -> 原始解析链接，用于 403 自动重新解析 */
+  backgroundVideoSources: Record<string, string>;
   loaded: boolean;
   fetchSettings: () => Promise<void>;
   /** 强制重新拉取设置（忽略 loaded 缓存），用于管理员保存后立即生效 */
@@ -109,6 +111,7 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
   cdnProxyUrl: cachedDisplay.cdnProxyUrl,
   videoProxyMode: "local",
   videoProxyUrl: "",
+  backgroundVideoSources: {},
   domain: "",
   beian: "",
   beianUrl: "",
@@ -167,6 +170,21 @@ export const useSiteSettings = create<SiteSettingsState>((set, get) => ({
             ? data.videoProxyMode
             : "local",
         videoProxyUrl: data.videoProxyUrl ?? "",
+        backgroundVideoSources: (() => {
+          try {
+            const raw = data.backgroundVideoSources;
+            const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+              ? Object.fromEntries(
+                  Object.entries(parsed)
+                    .filter(([k, v]) => typeof k === "string" && typeof v === "string")
+                    .map(([k, v]) => [unwrapVideoProxy(k), v as string])
+                )
+              : {};
+          } catch {
+            return {};
+          }
+        })(),
         loaded: true,
       });
       cacheDisplay(finalSiteName, finalFaviconUrl, data.cdnProxyUrl ?? cachedDisplay.cdnProxyUrl);
