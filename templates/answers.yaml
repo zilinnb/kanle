@@ -1,0 +1,31 @@
+# 复制后填写；不要写真实密码到公开仓库
+server:
+  ip: ""
+  ssh_user: root
+  ssh_port: 22
+  install_dir: /www/wwwroot/kanle
+
+domains:
+  frontend: https://www.example.com
+  api: https://api.example.com
+
+database:
+  host: 127.0.0.1
+  port: 3306
+  name: moment_blog
+  user: kanle
+  # password: 让用户自己填，不要提交
+
+admin:
+  email: admin@example.com
+  username: admin
+  # password: 让用户自己填
+
+frontend:
+  repo: ""
+  branch: main
+  edgeone_project: ""
+
+deployment:
+  mode: split
+  upgrade: false
