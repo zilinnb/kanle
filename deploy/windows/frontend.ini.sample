@@ -1,9 +1,0 @@
-command=C:\Program Files\nodejs\node.exe
-arguments=.next/standalone/server.js
-workingdir=C:\Kanle\app\kanle\frontend
-env.NODE_ENV=production
-env.PORT=3003
-env.HOSTNAME=127.0.0.1
-stdout=C:\Kanle\logs\frontend-service.out.log
-stderr=C:\Kanle\logs\frontend-service.err.log
-servicelog=C:\Kanle\logs\frontend-service.log
