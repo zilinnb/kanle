@@ -78,6 +78,34 @@ export function buildIdentity(
   return null;
 }
 
+/** 刷评论检测用：去掉空白/标点/符号，只保留文字与数字 */
+function normalizeSpamText(value: string): string {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "")
+    .trim();
+}
+
+/** 计算两段文本的 2-gram 相似度（中文/英文都适用） */
+function spamSimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.length < 6 || b.length < 6) return 0;
+  const grams = (text: string) => {
+    const set = new Set<string>();
+    for (let i = 0; i < text.length - 1; i += 1) set.add(text.slice(i, i + 2));
+    return set;
+  };
+  const left = grams(a);
+  const right = grams(b);
+  let intersection = 0;
+  left.forEach((gram) => {
+    if (right.has(gram)) intersection += 1;
+  });
+  const union = left.size + right.size - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
 /**
  * 线程化排序评论：顶级评论按 (点赞多 → 时间早) 排序，回复按时间正序紧跟其父评论。
  * 匹配父评论用 author + email 双键，避免同名歧义。孤儿回复（父评论不在列表中）排末尾。
@@ -138,7 +166,8 @@ function sortCommentsThreaded<T extends { id: string; replyTo?: string | null; r
 function formatPost(
   post: any,
   meLiked = false,
-  commentLikesMap?: Map<string, { likeCount: number; meLiked: boolean }>
+  commentLikesMap?: Map<string, { likeCount: number; meLiked: boolean }>,
+  authorLikedIds?: Set<string>
 ) {
   // 如果音乐有 neteaseId，用代理 URL（实时获取有效 URL，避免过期 403）
   let music = post.music || null;
@@ -225,6 +254,7 @@ function formatPost(
           createdAt: c.createdAt,
           likeCount: likeData?.likeCount ?? 0,
           meLiked: likeData?.meLiked ?? false,
+          authorLiked: authorLikedIds?.has(c.id) ?? false,
           isAuthor,
           region: c.region || "",
         };
@@ -400,7 +430,35 @@ router.get("/:id", authenticateOptional, async (req: AuthRequest, res: Response)
     }
   }
 
-  res.json(formatPost(post, meLiked, commentLikesMap));
+  // 文章作者/站长给评论点过赞的标记（用于“作者赞过”）
+  const authorLikedIds = new Set<string>();
+  const postAuthor = (post as any).author;
+  const authorUserId = postAuthor?.id;
+  const authorEmail = postAuthor?.email
+    ? String(postAuthor.email).trim().toLowerCase()
+    : "";
+  const authorNickname = postAuthor?.nickname
+    ? String(postAuthor.nickname).trim()
+    : "";
+  if (commentIds.length > 0 && (authorUserId || authorEmail || authorNickname)) {
+    const authorConditions: any[] = [];
+    if (authorUserId) authorConditions.push({ userId: authorUserId });
+    if (authorEmail) authorConditions.push({ email: authorEmail });
+    // 兼容站长未登录时以昵称点赞的历史数据
+    if (authorNickname) authorConditions.push({ name: authorNickname });
+    const authorCommentLikes = await CommentLike.findAll({
+      attributes: ["commentId"],
+      where: {
+        commentId: { [Op.in]: commentIds },
+        status: "like",
+        [Op.or]: authorConditions,
+      },
+      raw: true,
+    }) as any[];
+    for (const row of authorCommentLikes) authorLikedIds.add(row.commentId);
+  }
+
+  res.json(formatPost(post, meLiked, commentLikesMap, authorLikedIds));
 });
 
 // POST /api/posts - create post (admin only)
@@ -702,6 +760,7 @@ router.post(
 // POST /api/posts/:id/comments
 router.post(
   "/:id/comments",
+  authenticateOptional,
   [
     param("id").isUUID(),
     body("content").trim().isLength({ min: 1 }),
@@ -712,7 +771,7 @@ router.post(
     body("replyToEmail").optional().trim().isEmail().normalizeEmail(),
     body("replyToId").optional({ checkFalsy: true }).isUUID(),
   ],
-  async (req: Request, res: Response) => {
+  async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       res.status(400).json({ errors: errors.array() });
@@ -720,7 +779,7 @@ router.post(
     }
 
     const post = await Post.findByPk(req.params.id as string, {
-      include: [{ model: User, as: "author", attributes: ["email"] }],
+      include: [{ model: User, as: "author", attributes: ["id", "email"] }],
     });
     if (!post) {
       res.status(404).json({ message: "动态不存在" });
@@ -729,6 +788,24 @@ router.post(
 
     const ip = getClientIp(req);
     const email: string = req.body.email;
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+
+    // 管理员邮箱不允许访客冒用；只有本人登录后才能用该邮箱评论
+    const authenticatedEmail = String(req.user?.email || "").trim().toLowerCase();
+    if (normalizedEmail && normalizedEmail !== authenticatedEmail) {
+      const adminWithEmail = await User.findOne({
+        where: { email: normalizedEmail, role: "admin" },
+        attributes: ["id"],
+      });
+      if (adminWithEmail) {
+        res.status(403).json({
+          message: "管理员邮箱仅限管理员本人登录后使用，请更换邮箱",
+          code: "ADMIN_EMAIL_RESERVED",
+        });
+        return;
+      }
+    }
+
     const commentRegion = await getRegionByIp(ip);
 
     // 评论防刷总开关：关闭时跳过黑名单和限流检查，仅记录 IP
@@ -797,6 +874,82 @@ router.post(
       }
     }
 
+    // ===== 防刷评论启发式检测 =====
+    const rawContent = String(req.body.content || "").trim();
+    const normalizedContent = normalizeSpamText(rawContent);
+    const rejectSpam = (message: string) => {
+      res.status(429).json({ message, code: "SPAM_DETECTED" });
+    };
+
+    if (!normalizedContent) {
+      rejectSpam("评论内容过于简单，请补充一些文字后再发送");
+      return;
+    }
+    if (
+      normalizedContent.length >= 10 &&
+      new Set(normalizedContent).size <= 2
+    ) {
+      rejectSpam("检测到重复字符刷屏，请修改评论内容");
+      return;
+    }
+    if (/(.)\1{7,}/u.test(normalizedContent)) {
+      rejectSpam("检测到重复字符刷屏，请修改评论内容");
+      return;
+    }
+    const linkCount = (rawContent.match(/https?:\/\//gi) || []).length;
+    if (linkCount >= 3) {
+      rejectSpam("评论中链接过多，已被限制发送");
+      return;
+    }
+
+    const duplicateWindowStart = new Date(Date.now() - 10 * 60 * 1000);
+    const identityConditions: any[] = [{ email: normalizedEmail }];
+    if (ip) identityConditions.push({ ip });
+    const recentComments = await (Comment as any).findAll({
+      where: {
+        postId: post.id,
+        createdAt: { [Op.gte]: duplicateWindowStart },
+        [Op.or]: identityConditions,
+      },
+      attributes: ["id", "content", "createdAt"],
+      order: [["createdAt", "DESC"]],
+      limit: 30,
+      raw: true,
+    }) as any[];
+
+    for (const recent of recentComments) {
+      const recentNormalized = normalizeSpamText(recent.content);
+      if (recentNormalized === normalizedContent) {
+        rejectSpam("检测到重复评论，请勿刷屏");
+        return;
+      }
+      if (
+        normalizedContent.length >= 10 &&
+        spamSimilarity(recentNormalized, normalizedContent) >= 0.9
+      ) {
+        rejectSpam("检测到高度相似评论，请勿刷屏");
+        return;
+      }
+    }
+
+    // 5 分钟内同一邮箱/同一 IP 的跨文章刷屏限制
+    const burstWindowStart = new Date(Date.now() - 5 * 60 * 1000);
+    const recentByEmail = await (Comment as any).count({
+      where: {
+        email: normalizedEmail,
+        createdAt: { [Op.gte]: burstWindowStart },
+      },
+    });
+    const recentByIp = ip
+      ? await (Comment as any).count({
+          where: { ip, createdAt: { [Op.gte]: burstWindowStart } },
+        })
+      : 0;
+    if (recentByEmail >= 6 || recentByIp >= 12) {
+      rejectSpam("评论过于频繁，请稍后再试");
+      return;
+    }
+
     const comment = await Comment.create({
       postId: post.id,
       authorName: req.body.authorName,
@@ -834,6 +987,34 @@ router.post(
       region: comment.region || "",
     });
 
+    // 多级回复：向上收集整条对话链（根评论 → 直接父评论），
+    // 邮件里才能显示双方之前的互动，而不是只有最新一条回复。
+    const threadComments: Array<{
+      authorName: string;
+      email: string;
+      content: string;
+    }> = [];
+    if (comment.replyToId) {
+      let currentId: string | null = comment.replyToId;
+      const seen = new Set<string>([comment.id]);
+      while (currentId && threadComments.length < 12) {
+        const parent: any = await Comment.findByPk(currentId, {
+          attributes: ["id", "authorName", "email", "content", "replyToId"],
+        });
+        if (!parent || seen.has(parent.id)) break;
+        seen.add(parent.id);
+        threadComments.unshift({
+          authorName: parent.authorName || "访客",
+          email: parent.email || "",
+          content: parent.content || "",
+        });
+        currentId = (parent as any).replyToId || null;
+      }
+    }
+    const directParent = threadComments[threadComments.length - 1];
+    const replyToContent = directParent?.content || "";
+    const replyToAuthor = directParent?.authorName || comment.replyTo || "";
+
     // 发送邮件通知（非关键路径，失败仅记日志，不阻塞响应）
     sendCommentNotification({
       actorNickname: comment.authorName,
@@ -841,6 +1022,10 @@ router.post(
       content: comment.content,
       replyTo: comment.replyTo,
       replyToEmail: comment.replyToEmail,
+      replyToId: comment.replyToId || null,
+      replyToContent,
+      replyToAuthor,
+      threadComments,
       postContent: post.content || post.title || "",
       postId: post.id,
       commentId: comment.id,

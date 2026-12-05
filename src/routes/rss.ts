@@ -8,7 +8,9 @@ const router = Router();
 const parser = new RSSParser({
   timeout: 10000,
   headers: {
-    "User-Agent": "Mozilla/5.0 (compatible; KanleRSS/1.0)",
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
   },
 });
 

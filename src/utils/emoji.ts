@@ -129,6 +129,9 @@ export function replaceEmojiShortcodes(text: string, domain: string): string {
   return text.replace(/\[([^\]]+)\]/g, (match, name) => {
     const file = EMOJI_FILE_MAP[name];
     if (!file) return match;
-    return '<img src="' + base + "/emoji/" + file + '" alt="' + name + '" style="height:1.4em;vertical-align:text-bottom;" />';
+    return (
+      '<img src="' + base + "/emoji/" + file + '" alt="' + name + '"' +
+      ' width="16" height="16" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin:0 1px;border:0;max-width:16px;max-height:16px;" />'
+    );
   });
 }
