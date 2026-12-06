@@ -8,6 +8,7 @@ import { Router } from "express";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
+import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 import { authenticate, requireAdmin, AuthRequest } from "../middleware/auth";
 import { Media, User } from "../models";
@@ -387,6 +388,109 @@ router.post(
       res.status(500).json({
         success: false,
         message: err.message || "迁移失败",
+      });
+    }
+  }
+);
+
+/**
+ * POST /api/upload/remote — 把粘贴内容里的第三方图片转存到本站媒体库。
+ * 避免秀米/公众号/外链图床失效后文章图片全部丢失。
+ */
+router.post(
+  "/remote",
+  authenticate,
+  requireAdmin,
+  async (req: AuthRequest, res) => {
+    const targetUrl = String(req.body?.url || "").trim();
+    if (!targetUrl) {
+      res.status(400).json({ message: "缺少图片地址" });
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      res.status(400).json({ message: "无效的图片地址" });
+      return;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      res.status(400).json({ message: "仅支持 http/https 图片" });
+      return;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    const isPrivateHost =
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host.endsWith(".local") ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^169\.254\./.test(host);
+    if (isPrivateHost) {
+      res.status(400).json({ message: "不允许访问内网地址" });
+      return;
+    }
+
+    try {
+      const resp = await axios.get<ArrayBuffer>(targetUrl, {
+        responseType: "arraybuffer",
+        timeout: 25000,
+        maxContentLength: 25 * 1024 * 1024,
+        maxBodyLength: 25 * 1024 * 1024,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+          Referer: "",
+        },
+      });
+
+      const contentType = String(resp.headers["content-type"] || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (!contentType.startsWith("image/")) {
+        res.status(400).json({ message: "目标地址不是图片" });
+        return;
+      }
+
+      const extFromMime: Record<string, string> = {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/gif": ".gif",
+        "image/webp": ".webp",
+        "image/avif": ".avif",
+      };
+      let basename = "";
+      try {
+        basename = decodeURIComponent(path.basename(parsed.pathname)).slice(-120);
+      } catch {
+        basename = "";
+      }
+      if (!basename || !path.extname(basename)) {
+        basename = `remote-${uuidv4()}${extFromMime[contentType] || ".jpg"}`;
+      }
+
+      const buffer = Buffer.from(resp.data);
+      const compressed = await compressMediaBuffer(buffer, basename, contentType);
+      const { url } = await storeFile(
+        compressed.buffer,
+        compressed.originalName,
+        compressed.mimeType,
+        req.user!.id
+      );
+      res.json({ url });
+    } catch (err: any) {
+      res.status(502).json({
+        message: err?.message?.includes("maxContentLength")
+          ? "图片过大"
+          : "图片转存失败",
       });
     }
   }
