@@ -194,7 +194,8 @@ Post.init(
       defaultValue: "",
     },
     content: {
-      type: DataTypes.TEXT,
+      // 富文本/公众号排版文章可能超过 64KB，使用 MEDIUMTEXT
+      type: DataTypes.TEXT("medium"),
       allowNull: false,
       defaultValue: "",
     },
