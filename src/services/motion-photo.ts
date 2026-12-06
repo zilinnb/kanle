@@ -58,34 +58,53 @@ export function extractMotionPhoto(
   // 必须以 JPEG SOI 标记开头
   if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
 
-  // 搜索 JPEG EOI 标记 (FFD9)
-  const eoiMarker = Buffer.from([0xff, 0xd9]);
-  const eoiPos = indexOfSequence(buf, eoiMarker, 2);
-  if (eoiPos < 0) return null;
-
-  // EOI 标记占 2 字节，之后的数据可能包含嵌入的视频
-  const afterEoi = eoiPos + 2;
-  if (afterEoi >= buf.length) return null;
-
-  // 搜索 MP4 ftyp box 标记
+  // 搜索 MP4 ftyp box 标记。
+  // 不能只找第一个 JPEG EOI：部分安卓相机的 EXIF 缩略图内部也有 FFD9，
+  // 会把封面截断成缩略图甚至损坏。
   // ftyp box 结构: [4字节size][ftyp][4字节brand]...
-  const ftypMarker = Buffer.from("ftyp", "ascii"); // 0x66 0x74 0x79 0x70
-  const ftypPos = indexOfSequence(buf, ftypMarker, afterEoi);
+  const ftypMarker = Buffer.from("ftyp", "ascii");
+  const knownBrands = new Set([
+    "isom", "iso2", "mp41", "mp42", "avc1", "M4V ", "qt  ", "heic", "mif1",
+  ]);
+  let ftypPos = -1;
+  let fallbackFtypPos = -1;
+  let searchFrom = 2;
+  while (searchFrom < buf.length) {
+    const pos = indexOfSequence(buf, ftypMarker, searchFrom);
+    if (pos < 0) break;
+    const boxStart = pos - 4;
+    if (boxStart >= 2 && boxStart + 8 <= buf.length) {
+      const boxSize = buf.readUInt32BE(boxStart);
+      const brand = buf.subarray(pos + 4, pos + 8).toString("ascii");
+      if (boxSize >= 8 && boxStart + boxSize <= buf.length + 1024) {
+        if (knownBrands.has(brand)) {
+          ftypPos = pos;
+          break;
+        }
+        if (fallbackFtypPos < 0) fallbackFtypPos = pos;
+      }
+    }
+    searchFrom = pos + 4;
+  }
+  if (ftypPos < 0) ftypPos = fallbackFtypPos;
   if (ftypPos < 0) return null;
 
-  // ftyp 标记前 4 字节是 box size（大端 uint32）
-  // MP4 数据从 box size 字段开始
-  const boxStart = ftypPos - 4;
-  if (boxStart < afterEoi) return null;
-
-  // 验证 box size 是否合理（不超过剩余缓冲区大小）
-  const boxSize = buf.readUInt32BE(boxStart);
-  if (boxSize < 8 || boxSize > buf.length - boxStart + 100) {
-    // box size 可能不准确（某些厂商格式），但仍尝试提取
+  // 从 MP4 起点向前找最后一个 JPEG EOI，取完整主图
+  let eoiPos = -1;
+  for (let i = ftypPos - 2; i >= 2; i--) {
+    if (buf[i] === 0xff && buf[i + 1] === 0xd9) {
+      eoiPos = i;
+      break;
+    }
   }
+  if (eoiPos < 0) return null;
+
+  const imageEnd = eoiPos + 2;
+  const boxStart = ftypPos - 4;
+  if (boxStart < imageEnd) return null;
 
   // 拆分缓冲区
-  const imageBuf = buf.subarray(0, afterEoi); // 包含完整的 JPEG 数据
+  const imageBuf = buf.subarray(0, imageEnd); // 完整 JPEG 主图
   const videoBuf = buf.subarray(boxStart); // 从 MP4 box 开始
 
   // 验证视频数据不为空且足够大（至少有 ftyp box）

@@ -311,6 +311,18 @@ router.post(
           storeFile(compressedVideo.buffer, videoName, extracted.videoMime, req.user!.id),
         ]);
 
+        // 在媒体库里把图片和视频标记为同一张实况图，网格中只显示图片条目
+        await Promise.all([
+          Media.update(
+            { livePhotoVideo: videoResult.url },
+            { where: { id: imageResult.mediaId } }
+          ),
+          Media.update(
+            { livePhotoImage: imageResult.url },
+            { where: { id: videoResult.mediaId } }
+          ),
+        ]);
+
         res.json({
           image: imageResult.url,
           video: videoResult.url,
