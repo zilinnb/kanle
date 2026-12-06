@@ -16,7 +16,7 @@ const path = require("path");
 const OPENLIST_URL = (process.env.OPENLIST_URL || "http://127.0.0.1:5244").replace(/\/$/, "");
 const OPENLIST_USER = process.env.OPENLIST_USER || "admin";
 const OPENLIST_PASSWORD = process.env.OPENLIST_PASSWORD || "";
-const REMOTE_ROOT = process.env.OPENLIST_BACKUP_ROOT || "/kanle-backup";
+const DEFAULT_REMOTE_ROOT = process.env.OPENLIST_BACKUP_ROOT || "/kanle-backup";
 
 function arg(name, fallback = "") {
   const index = process.argv.indexOf(name);
@@ -141,20 +141,21 @@ async function syncMedia(token, localRoot, remoteRoot, stateFile, full) {
 
 (async () => {
   const token = await login();
+  const remoteRoot = arg("--root", DEFAULT_REMOTE_ROOT).replace(/\/$/, "");
   const dbFile = arg("--db");
   const manifestFile = arg("--manifest");
   const mediaDir = arg("--media");
-  const mediaRemote = arg("--media-remote", `${REMOTE_ROOT}/media/uploads`);
+  const mediaRemote = arg("--media-remote", `${remoteRoot}/media/uploads`);
   const stateFile = arg("--state", "/www/backup/kanle/media-state.json");
   const fullMedia = hasFlag("--full-media");
 
   if (dbFile) {
-    const remote = `${REMOTE_ROOT}/db/${path.basename(dbFile)}`;
+    const remote = `${remoteRoot}/db/${path.basename(dbFile)}`;
     await uploadFile(token, dbFile, remote);
     log(`database uploaded: ${remote}`);
   }
   if (manifestFile && fs.existsSync(manifestFile)) {
-    const remote = `${REMOTE_ROOT}/manifest/${path.basename(manifestFile)}`;
+    const remote = `${remoteRoot}/manifest/${path.basename(manifestFile)}`;
     await uploadFile(token, manifestFile, remote);
     log(`manifest uploaded: ${remote}`);
   }

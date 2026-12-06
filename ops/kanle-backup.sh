@@ -149,33 +149,61 @@ cat > "$STAGE/manifest.json" <<EOF
 }
 EOF
 
-# 3) 上传夸克（OpenList /api/fs/put，避免 WebDAV 写 403）
-QUARK_UPLOAD="/usr/local/bin/kanle-quark-upload.js"
-if [ ! -f "$QUARK_UPLOAD" ]; then
-  fail "missing $QUARK_UPLOAD"
+# 3) 逐个网盘上传（OpenList /api/fs/put，避免 WebDAV 写 403）
+CLOUD_UPLOAD="/usr/local/bin/kanle-quark-upload.js"
+if [ ! -f "$CLOUD_UPLOAD" ]; then
+  fail "missing $CLOUD_UPLOAD"
 fi
 if [ -z "${OPENLIST_PASSWORD:-}" ]; then
   fail "OPENLIST_PASSWORD not configured in /etc/kanle-backup.env"
 fi
 
-EXTRA_ARGS=""
+MEDIA_ARGS=""
 # 媒体文件按需同步：上传请求或强制备份时同步，避免每次点赞都扫全量媒体
+SYNC_MEDIA=0
 if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || printf '%s' "$REASON" | grep -Eqi 'upload|media|video|audio|image'; then
-  EXTRA_ARGS="--media $UPLOADS --media-remote /kanle-backup/media/uploads --state $DIR/media-state.json"
-  if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || [ ! -f "$DIR/media-state.json" ]; then
-    EXTRA_ARGS="$EXTRA_ARGS --full-media"
-  fi
+  SYNC_MEDIA=1
 fi
 
-# 用参数数组，避免文件名带空格时被拆开
-# shellcheck disable=SC2086
-if ! node "$QUARK_UPLOAD" \
-  --db "$DBSQL" \
-  --manifest "$STAGE/manifest.json" \
-  $EXTRA_ARGS >>"$LOG" 2>&1; then
-  fail "quark upload failed"
+TARGET_FAILED=0
+TARGET_DONE=0
+run_target() {
+  local label="$1"
+  local root="$2"
+  local state="$3"
+  local args="--root $root --db $DBSQL --manifest $STAGE/manifest.json"
+  if [ "$SYNC_MEDIA" = "1" ]; then
+    args="$args --media $UPLOADS --media-remote $root/media/uploads --state $state"
+    if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || [ ! -f "$state" ]; then
+      args="$args --full-media"
+    fi
+  fi
+  log "uploading to $label ($root)"
+  # shellcheck disable=SC2086
+  if node "$CLOUD_UPLOAD" $args >>"$LOG" 2>&1; then
+    TARGET_DONE=$((TARGET_DONE + 1))
+    log "$label upload ok"
+  else
+    TARGET_FAILED=1
+    log "ERROR: $label upload failed"
+  fi
+}
+
+# 夸克
+if [ "${BACKUP_TARGET_QUARK:-1}" = "1" ]; then
+  run_target "quark" "/kanle-backup" "$DIR/media-state-quark.json"
 fi
-log "quark upload ok"
+# 阿里云盘（在 OpenList 中挂载到 /aliyun 后启用）
+if [ "${BACKUP_TARGET_ALIYUN:-0}" = "1" ]; then
+  run_target "aliyun" "/aliyun/kanle-backup" "$DIR/media-state-aliyun.json"
+fi
+
+if [ "$TARGET_DONE" -eq 0 ]; then
+  fail "no backup target configured or all targets failed"
+fi
+if [ "$TARGET_FAILED" -ne 0 ]; then
+  fail "one or more cloud backup targets failed"
+fi
 
 # 4) 备份期间如果又有新变更，保留 dirty 等下一分钟；否则清除
 if [ -n "$START_MTIME" ] && [ -f "$FLAG" ] && [ "$(stat -c %Y "$FLAG" 2>/dev/null || echo 0)" = "$START_MTIME" ]; then
