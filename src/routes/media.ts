@@ -135,6 +135,8 @@ router.get(
     }
     // 实况图视频组件（livePhotoImage 非空）始终从网格中隐藏——实况图入口已在对应图片条目中
     where.livePhotoImage = { [Op.is]: null };
+    // 豆瓣封面代理缓存属于运行时数据，不属于用户媒体库
+    where.url = { [Op.notLike]: "%/douban-cache/%" };
 
     const { count, rows: media } = await Media.findAndCountAll({
       where,
@@ -312,6 +314,8 @@ function scanUploadDir(dir: string, baseDir: string): Array<{ fullPath: string; 
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      // 豆瓣封面缓存是运行时代理数据，不导入媒体库
+      if (entry.name === "douban-cache") continue;
       results.push(...scanUploadDir(full, baseDir));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, full).split(path.sep).join("/");
