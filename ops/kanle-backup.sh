@@ -24,6 +24,13 @@ mkdir -p "$DIR/db" "$DIR/stage" "$DIR/manifest"
 exec 9>"$LOCK"
 flock -n 9 || exit 0
 
+# OpenList / 邮件告警配置
+if [ -f /etc/kanle-backup.env ]; then
+  set -a
+  . /etc/kanle-backup.env
+  set +a
+fi
+
 # 每天只创建一份完整媒体镜像索引；实际上传仍然增量
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 START_MTIME=""
@@ -43,8 +50,33 @@ log() {
   echo "[$(date '+%F %T')] $*" | tee -a "$LOG"
 }
 
+send_alert() {
+  [ -n "${BACKUP_ALERT_SECRET:-}" ] || return 0
+  local last=0
+  [ -f "$DIR/.last-alert" ] && last="$(stat -c %Y "$DIR/.last-alert" 2>/dev/null || echo 0)"
+  local now
+  now="$(date +%s)"
+  # 同一个故障 6 小时内只发一封，避免每分钟炸邮箱
+  [ $((now - last)) -lt 21600 ] && return 0
+
+  local msg
+  msg="$(printf '%s' "$*" | tr '\n\r"' '   ' | cut -c1-1500)"
+  local response
+  response="$(curl -s -m 15 -X POST http://127.0.0.1:4000/api/internal/backup-alert \
+    -H 'Content-Type: application/json' \
+    -H "x-backup-secret: ${BACKUP_ALERT_SECRET}" \
+    -d "{\"message\":\"${msg}\"}" 2>/dev/null || true)"
+  if printf '%s' "$response" | grep -q '"ok":true'; then
+    touch "$DIR/.last-alert"
+    log "backup alert email sent"
+  else
+    log "backup alert email failed: $response"
+  fi
+}
+
 fail() {
   log "ERROR: $*"
+  send_alert "$*"
   touch "$ERROR_MARK"
   exit 1
 }
@@ -122,11 +154,6 @@ QUARK_UPLOAD="/usr/local/bin/kanle-quark-upload.js"
 if [ ! -f "$QUARK_UPLOAD" ]; then
   fail "missing $QUARK_UPLOAD"
 fi
-if [ -f /etc/kanle-backup.env ]; then
-  set -a
-  . /etc/kanle-backup.env
-  set +a
-fi
 if [ -z "${OPENLIST_PASSWORD:-}" ]; then
   fail "OPENLIST_PASSWORD not configured in /etc/kanle-backup.env"
 fi
@@ -155,6 +182,7 @@ if [ -n "$START_MTIME" ] && [ -f "$FLAG" ] && [ "$(stat -c %Y "$FLAG" 2>/dev/nul
   rm -f "$FLAG"
 fi
 
+rm -f "$DIR/.last-alert"
 rm -rf "$STAGE"
 find "$DIR/db" -type f -name '*.sql.gz' -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
 find "$DIR/stage" -mindepth 1 -maxdepth 1 -mtime +2 -exec rm -rf {} + 2>/dev/null || true

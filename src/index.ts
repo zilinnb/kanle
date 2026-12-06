@@ -25,6 +25,7 @@ import analyticsRoutes from "./routes/analytics";
 import aiRoutes from "./routes/ai";
 import { visitorCookieMiddleware } from "./middleware/visitor-cookie";
 import { backupDirtyMiddleware } from "./middleware/backup-dirty";
+import { sendBackupAlert } from "./services/email-service";
 import { loadAllPlugins, watchPluginsDir } from "./music-sources/mf-manager";
 
 dotenv.config();
@@ -81,6 +82,18 @@ app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
 // Health check
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+// 备份脚本内部告警入口（不需要用户登录，但需要独立 secret）
+app.post("/api/internal/backup-alert", async (req, res) => {
+  const secret = process.env.BACKUP_ALERT_SECRET || "";
+  if (!secret || req.headers["x-backup-secret"] !== secret) {
+    res.status(403).json({ message: "forbidden" });
+    return;
+  }
+  const message = String(req.body?.message || "备份失败").slice(0, 4000);
+  const sent = await sendBackupAlert(message);
+  res.json({ ok: sent });
 });
 
 // API routes

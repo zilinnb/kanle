@@ -171,6 +171,37 @@ async function createTransporter(): Promise<{
   return { transporter, from, to: toEmail };
 }
 
+/**
+ * 备份失败/夸克 Cookie 失效告警。
+ * 复用评论通知的 SMTP 配置和 notifyEmail，不另外维护一套邮箱设置。
+ */
+export async function sendBackupAlert(message: string): Promise<boolean> {
+  try {
+    const ctx = await createTransporter();
+    if (!ctx) return false;
+    const safeMessage = escapeHtml(message).replace(/\n/g, "<br>");
+    await ctx.transporter.sendMail({
+      from: ctx.from,
+      to: ctx.to,
+      subject: "⚠️ kanle 备份失败 / 夸克网盘需要检查",
+      text: `kanle 自动备份失败：\n\n${message}\n\n请登录服务器查看 /www/backup/kanle/backup.log，并检查 OpenList 中的夸克 Cookie 是否过期。`,
+      html: `
+        <div style="font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f7f7f8;border-radius:12px;color:#222;">
+          <h2 style="margin:0 0 12px;font-size:18px;">kanle 自动备份失败</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.7;">夸克网盘备份没有成功，最可能是 Cookie 过期或上传接口异常。</p>
+          <div style="background:#fff;border:1px solid #eee;border-radius:8px;padding:12px;font-size:13px;line-height:1.7;word-break:break-all;">${safeMessage}</div>
+          <p style="margin:16px 0 0;font-size:13px;line-height:1.7;color:#666;">请查看服务器日志：<br><code>/www/backup/kanle/backup.log</code></p>
+          <p style="margin:12px 0 0;font-size:13px;line-height:1.7;color:#666;">如果问题是夸克 Cookie 失效，请重新登录夸克网页，更新 OpenList 中的 Cookie。</p>
+        </div>
+      `,
+    });
+    return true;
+  } catch (error) {
+    console.error("[backup-alert] 邮件发送失败:", error);
+    return false;
+  }
+}
+
 /** 构建邮件变量 */
 async function buildEmailVars(
   data: CommentNotifyData,
