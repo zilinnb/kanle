@@ -2,6 +2,7 @@ import axios from "axios";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import he from "he";
 import { AiRecord, SiteSetting } from "../models";
 
 export type AiProtocol = "openai" | "claude";
@@ -153,14 +154,25 @@ export function extractJson(raw: string): any {
 }
 
 export function stripHtml(html: string): string {
-  return String(html || "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
+  // 富文本块的完整 HTML 存在 data-rich-html-content 属性里（已转义）；
+  // 先展开它，再解码并剥标签，否则整块会被当成一个 div 直接丢掉。
+  const expanded = String(html || "")
+    .replace(
+      /<div[^>]*\bdata-rich-html-content=(["'])([\s\S]*?)\1[^>]*>[\s\S]*?<\/div>/gi,
+      (_match, _quote, encoded: string) => encoded
+    )
+    .replace(
+      /<div[^>]*\bdata-rich-html(?:=(?:["'][^"']*["']|[^\s>]+))?[^>]*>([\s\S]*?)<\/div>/gi,
+      "$1"
+    );
+
+  return he
+    .decode(he.decode(expanded))
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
     .replace(/\s+/g, " ")
     .trim();
 }
