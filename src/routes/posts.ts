@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { body, param, validationResult } from "express-validator";
 import { Op, fn, col } from "sequelize";
+import he from "he";
 import { Post, Comment, Like, CommentLike, User, SiteSetting } from "../models";
 import { authenticate, authenticateOptional, AuthRequest, requireAdmin } from "../middleware/auth";
 import { getClientIp } from "../utils/ip";
@@ -46,9 +47,14 @@ function getExcerpt(post: any): string {
   const excerpt = (post.excerpt || "").trim();
   if (excerpt && excerpt !== title) return excerpt;
   const content = post.content || "";
-  const text = content
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/g, " ")
+  // 富文本块内部是转义后的完整 HTML；先解码再剥标签，
+  // 否则卡片摘要会显示 &lt;!--StartFragment--&gt; 之类的源码。
+  const text = he
+    .decode(content)
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return text.slice(0, 100);
