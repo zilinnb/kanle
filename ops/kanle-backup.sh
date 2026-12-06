@@ -85,7 +85,7 @@ EOF
 
 if ! /www/server/mysql/bin/mysqldump \
   --defaults-extra-file="$CNF" \
-  --single-transaction --quick --skip-lock-tables \
+  --single-transaction --quick --skip-lock-tables --no-tablespaces \
   --routines --triggers --events \
   "$DB_NAME" 2>>"$LOG" | gzip -9 > "$DBSQL"; then
   rm -f "$CNF" "$DBSQL"
