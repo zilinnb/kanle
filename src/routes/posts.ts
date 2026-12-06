@@ -50,11 +50,12 @@ function getExcerpt(post: any): string {
   // 富文本块内部是转义后的完整 HTML；先解码再剥标签，
   // 否则卡片摘要会显示 &lt;!--StartFragment--&gt; 之类的源码。
   const text = he
-    .decode(content)
+    .decode(he.decode(content))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return text.slice(0, 100);
