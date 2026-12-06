@@ -239,6 +239,7 @@ function formatPost(
       adNickname: post.adNickname || "",
       likesDisabled: post.likesDisabled || false,
       commentsDisabled: post.commentsDisabled || false,
+      appreciationEnabled: post.appreciationEnabled !== false,
       createdAt: post.createdAt,
       region: post.region || "",
       articleType: post.articleType || "original",
@@ -493,6 +494,7 @@ router.post(
     body("isAd").optional().isBoolean(),
     body("likesDisabled").optional().isBoolean(),
     body("commentsDisabled").optional().isBoolean(),
+    body("appreciationEnabled").optional().isBoolean(),
     body("pinned").optional().isBoolean(),
     body("status").optional().isIn(["published", "draft"]),
   ],
@@ -523,6 +525,7 @@ router.post(
       isAd = false,
       likesDisabled = false,
       commentsDisabled = false,
+      appreciationEnabled = true,
       pinned = false,
       status = "published",
     } = req.body;
@@ -558,6 +561,7 @@ router.post(
           isAd,
           likesDisabled,
           commentsDisabled,
+          appreciationEnabled,
           pinned: finalPinned,
           status,
           ip,
@@ -612,6 +616,7 @@ router.put(
     body("isAd").optional().isBoolean(),
     body("likesDisabled").optional().isBoolean(),
     body("commentsDisabled").optional().isBoolean(),
+    body("appreciationEnabled").optional().isBoolean(),
     body("pinned").optional().isBoolean(),
     body("status").optional().isIn(["published", "draft"]),
   ],
@@ -655,6 +660,10 @@ router.put(
       isAd: req.body.isAd !== undefined ? req.body.isAd : post.isAd,
       likesDisabled: req.body.likesDisabled !== undefined ? req.body.likesDisabled : post.likesDisabled,
       commentsDisabled: req.body.commentsDisabled !== undefined ? req.body.commentsDisabled : post.commentsDisabled,
+      appreciationEnabled:
+        req.body.appreciationEnabled !== undefined
+          ? req.body.appreciationEnabled
+          : post.appreciationEnabled,
       pinned: finalPinned,
       status: req.body.status !== undefined ? req.body.status : post.status,
     });

@@ -99,6 +99,12 @@ interface SiteSettingAttributes {
   aiImageSize: string;
   /** 是否自动生成文章 AI 概括 */
   aiSummaryEnabled: boolean;
+  /** 全站是否开启文章赞赏（喜欢作者） */
+  appreciationEnabled: boolean;
+  /** 赞赏收款码图片 URL */
+  appreciationQr: string;
+  /** 赞赏按钮下方自定义文案 */
+  appreciationText: string;
   /** 自定义技能 JSON 数组 */
   aiSkills: string;
   /** 四季自定义背景 JSON：{ spring: [...], summer: [...], autumn: [...], winter: [...] } */
@@ -107,7 +113,7 @@ interface SiteSettingAttributes {
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "aiSkills" | "seasonBackgrounds"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "appreciationEnabled" | "appreciationQr" | "appreciationText" | "aiSkills" | "seasonBackgrounds"
 > {}
 
 class SiteSetting
@@ -182,6 +188,9 @@ class SiteSetting
   declare aiImageModel: string;
   declare aiImageSize: string;
   declare aiSummaryEnabled: boolean;
+  declare appreciationEnabled: boolean;
+  declare appreciationQr: string;
+  declare appreciationText: string;
   declare aiSkills: string;
   declare seasonBackgrounds: string;
   declare readonly createdAt: Date;
@@ -552,6 +561,24 @@ SiteSetting.init(
       allowNull: false,
       defaultValue: true,
       field: "aiSummaryEnabled",
+    },
+    appreciationEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: "appreciationEnabled",
+    },
+    appreciationQr: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: "",
+      field: "appreciationQr",
+    },
+    appreciationText: {
+      type: DataTypes.STRING(200),
+      allowNull: false,
+      defaultValue: "请我喝杯咖啡吧",
+      field: "appreciationText",
     },
     aiSkills: {
       type: DataTypes.TEXT,
