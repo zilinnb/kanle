@@ -240,6 +240,7 @@ function formatPost(
       likesDisabled: post.likesDisabled || false,
       commentsDisabled: post.commentsDisabled || false,
       appreciationEnabled: post.appreciationEnabled !== false,
+      showInFeed: post.showInFeed !== false,
       createdAt: post.createdAt,
       region: post.region || "",
       articleType: post.articleType || "original",
@@ -288,6 +289,10 @@ router.get("/", authenticateOptional, async (req: AuthRequest, res: Response) =>
   const categoryParam = req.query.category as string;
   if (categoryParam) {
     where.category = categoryParam;
+  }
+  // 首页动态流：排除作者手动选择“不显示在首页”的文章
+  if (req.query.feed === "1") {
+    where.showInFeed = true;
   }
 
   const { count, rows: posts } = await Post.findAndCountAll({
@@ -495,6 +500,7 @@ router.post(
     body("likesDisabled").optional().isBoolean(),
     body("commentsDisabled").optional().isBoolean(),
     body("appreciationEnabled").optional().isBoolean(),
+    body("showInFeed").optional().isBoolean(),
     body("pinned").optional().isBoolean(),
     body("status").optional().isIn(["published", "draft"]),
   ],
@@ -526,6 +532,7 @@ router.post(
       likesDisabled = false,
       commentsDisabled = false,
       appreciationEnabled = true,
+      showInFeed = true,
       pinned = false,
       status = "published",
     } = req.body;
@@ -562,6 +569,7 @@ router.post(
           likesDisabled,
           commentsDisabled,
           appreciationEnabled,
+          showInFeed,
           pinned: finalPinned,
           status,
           ip,
@@ -617,6 +625,7 @@ router.put(
     body("likesDisabled").optional().isBoolean(),
     body("commentsDisabled").optional().isBoolean(),
     body("appreciationEnabled").optional().isBoolean(),
+    body("showInFeed").optional().isBoolean(),
     body("pinned").optional().isBoolean(),
     body("status").optional().isIn(["published", "draft"]),
   ],
@@ -664,6 +673,8 @@ router.put(
         req.body.appreciationEnabled !== undefined
           ? req.body.appreciationEnabled
           : post.appreciationEnabled,
+      showInFeed:
+        req.body.showInFeed !== undefined ? req.body.showInFeed : post.showInFeed,
       pinned: finalPinned,
       status: req.body.status !== undefined ? req.body.status : post.status,
     });

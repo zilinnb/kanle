@@ -89,6 +89,8 @@ interface PostAttributes {
   commentsDisabled: boolean;
   /** 本文是否显示“喜欢作者”赞赏按钮 */
   appreciationEnabled: boolean;
+  /** 是否显示在首页动态流（归档页始终显示） */
+  showInFeed: boolean;
   /** 发帖者 IP（用于解析省份） */
   ip: string;
   /** IP 解析出的省份简称（如"湖北"） */
@@ -103,7 +105,7 @@ interface PostAttributes {
   status: "published" | "draft";
 }
 
-interface PostCreationAttributes extends Optional<PostAttributes, "id" | "shortId" | "type" | "title" | "excerpt" | "cover" | "category" | "images" | "pinned" | "isAd" | "adAvatar" | "adNickname" | "likesDisabled" | "commentsDisabled" | "appreciationEnabled" | "ip" | "region" | "articleType" | "repostUrl" | "viewCount" | "status" | "aiSummary"> {}
+interface PostCreationAttributes extends Optional<PostAttributes, "id" | "shortId" | "type" | "title" | "excerpt" | "cover" | "category" | "images" | "pinned" | "isAd" | "adAvatar" | "adNickname" | "likesDisabled" | "commentsDisabled" | "appreciationEnabled" | "showInFeed" | "ip" | "region" | "articleType" | "repostUrl" | "viewCount" | "status" | "aiSummary"> {}
 
 class Post
   extends Model<PostAttributes, PostCreationAttributes>
@@ -132,6 +134,7 @@ class Post
   declare likesDisabled: boolean;
   declare commentsDisabled: boolean;
   declare appreciationEnabled: boolean;
+  declare showInFeed: boolean;
   declare ip: string;
   declare region: string;
   declare articleType: "original" | "repost" | "ai";
@@ -263,6 +266,11 @@ Post.init(
       defaultValue: false,
     },
     appreciationEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    showInFeed: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: true,
