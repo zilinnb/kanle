@@ -117,37 +117,38 @@ cat > "$STAGE/manifest.json" <<EOF
 }
 EOF
 
-# 3) 上传夸克（OpenList WebDAV 的 rclone remote 名：quark）
-REMOTE_READY=0
-if command -v rclone >/dev/null 2>&1 && rclone listremotes 2>/dev/null | grep -qx "quark:"; then
-  REMOTE_READY=1
+# 3) 上传夸克（OpenList /api/fs/put，避免 WebDAV 写 403）
+QUARK_UPLOAD="/usr/local/bin/kanle-quark-upload.js"
+if [ ! -f "$QUARK_UPLOAD" ]; then
+  fail "missing $QUARK_UPLOAD"
+fi
+if [ -f /etc/kanle-backup.env ]; then
+  set -a
+  . /etc/kanle-backup.env
+  set +a
+fi
+if [ -z "${OPENLIST_PASSWORD:-}" ]; then
+  fail "OPENLIST_PASSWORD not configured in /etc/kanle-backup.env"
 fi
 
-if [ "$REMOTE_READY" = "1" ]; then
-  if ! rclone copy "$DBSQL" "$REMOTE/db/" \
-    --retries 3 --low-level-retries 5 --timeout 60s >>"$LOG" 2>&1; then
-    fail "rclone database upload failed"
+EXTRA_ARGS=""
+# 媒体文件按需同步：上传请求或强制备份时同步，避免每次点赞都扫全量媒体
+if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || printf '%s' "$REASON" | grep -Eqi 'upload|media|video|audio|image'; then
+  EXTRA_ARGS="--media $UPLOADS --media-remote /kanle-backup/media/uploads --state $DIR/media-state.json"
+  if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || [ ! -f "$DIR/media-state.json" ]; then
+    EXTRA_ARGS="$EXTRA_ARGS --full-media"
   fi
-  if ! rclone copy "$STAGE/manifest.json" "$REMOTE/manifest/" \
-    --retries 3 --low-level-retries 5 >>"$LOG" 2>&1; then
-    fail "rclone manifest upload failed"
-  fi
-
-  # 媒体文件按需同步：上传请求或强制备份时同步，避免每次点赞都扫全量媒体
-  if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || printf '%s' "$REASON" | grep -Eqi 'upload|media|video|audio|image'; then
-    mkdir -p "$UPLOADS"
-    if ! rclone copy "$UPLOADS" "$REMOTE/media/uploads/" \
-      --update --transfers 2 --checkers 4 \
-      --exclude "douban-cache/**" \
-      --retries 3 --low-level-retries 5 >>"$LOG" 2>&1; then
-      fail "rclone media upload failed"
-    fi
-    log "media sync ok"
-  fi
-  log "quark upload ok"
-else
-  log "WARN: rclone remote quark: 未配置，本次只保留本地备份"
 fi
+
+# 用参数数组，避免文件名带空格时被拆开
+# shellcheck disable=SC2086
+if ! node "$QUARK_UPLOAD" \
+  --db "$DBSQL" \
+  --manifest "$STAGE/manifest.json" \
+  $EXTRA_ARGS >>"$LOG" 2>&1; then
+  fail "quark upload failed"
+fi
+log "quark upload ok"
 
 # 4) 备份期间如果又有新变更，保留 dirty 等下一分钟；否则清除
 if [ -n "$START_MTIME" ] && [ -f "$FLAG" ] && [ "$(stat -c %Y "$FLAG" 2>/dev/null || echo 0)" = "$START_MTIME" ]; then
