@@ -139,7 +139,15 @@ function toStreamUrl(
       }
     }
   }
-  return `/api/music/stream?${params.toString()}`;
+  const path = `/api/music/stream?${params.toString()}`;
+  // 生产环境前端走 EdgeOne，/api 长流式请求会 504；
+  // 音频直连后端域名，播放和探测都绕过边缘网关。
+  const publicOrigin = (
+    process.env.PUBLIC_API_ORIGIN ||
+    process.env.BACKEND_PUBLIC_URL ||
+    ""
+  ).replace(/\/+$/, "");
+  return publicOrigin ? `${publicOrigin}${path}` : path;
 }
 
 /** 简单内存缓存：避免每次播放都重复请求平台 API */
