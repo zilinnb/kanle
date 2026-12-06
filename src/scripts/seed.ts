@@ -9,7 +9,7 @@ async function seed() {
     // 注意：不要用 sync({ alter: true })，会重复创建索引导致 MySQL 64 索引上限错误
     await sequelize.sync();
 
-    const adminEmail = process.env.ADMIN_EMAIL || "admin@example.com";
+    const adminEmail = process.env.ADMIN_EMAIL || "admin@kanle.net";
     const adminPassword = process.env.ADMIN_PASSWORD || "123456";
     const adminUsername = process.env.ADMIN_USERNAME || "admin";
 

@@ -24,6 +24,7 @@ import rssRoutes from "./routes/rss";
 import analyticsRoutes from "./routes/analytics";
 import aiRoutes from "./routes/ai";
 import { visitorCookieMiddleware } from "./middleware/visitor-cookie";
+import { backupDirtyMiddleware } from "./middleware/backup-dirty";
 import { loadAllPlugins, watchPluginsDir } from "./music-sources/mf-manager";
 
 dotenv.config();
@@ -42,10 +43,10 @@ app.use(
       process.env.NODE_ENV === "production"
         ? (origin, callback) => {
             // 无 Origin 的请求（SSR、curl、服务端调用）直接放行；
-            // 浏览器请求只允许 CLIENT_URL 中配置的来源。
+            // kanle.net 及其子域始终允许，避免 CLIENT_URL 配置遗漏导致线上 CORS。
             const normalized = origin?.replace(/\/$/, "") || "";
-            
-            if (!origin || clientOrigins.includes(normalized)) {
+            const isKanleOrigin = /^https:\/\/([a-z0-9-]+\.)?kanle\.net$/i.test(normalized);
+            if (!origin || clientOrigins.includes(normalized) || isKanleOrigin) {
               callback(null, true);
             } else {
               callback(null, false);
@@ -61,7 +62,7 @@ app.use(
 app.use((req, res, next) => {
   res.setHeader("Vary", "Origin");
   if (!req.headers.origin) {
-    res.setHeader("Access-Control-Allow-Origin", clientOrigins[0] || "http://localhost:3000");
+    res.setHeader("Access-Control-Allow-Origin", "https://kanle.net");
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
@@ -73,6 +74,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(visitorCookieMiddleware);
+// 任何写接口成功后标记一次备份 dirty；由服务器定时任务合并上传
+app.use("/api", backupDirtyMiddleware);
 app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
 
 // Health check
