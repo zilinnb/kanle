@@ -174,7 +174,8 @@ function formatPost(
   post: any,
   meLiked = false,
   commentLikesMap?: Map<string, { likeCount: number; meLiked: boolean }>,
-  authorLikedIds?: Set<string>
+  authorLikedIds?: Set<string>,
+  likeNameToEmail?: Map<string, string>
 ) {
   // 如果音乐有 neteaseId，用代理 URL（实时获取有效 URL，避免过期 403）
   let music = post.music || null;
@@ -269,9 +270,40 @@ function formatPost(
         };
       })),
       likes: post.likes?.filter((l: any) => l.status === "like")
-        .map((l: any) => ({ name: l.name, email: l.email || l.user?.email || undefined })) || [],
+        .map((l: any) => ({
+          name: l.name,
+          email: l.email || l.user?.email || likeNameToEmail?.get(l.name) || undefined,
+        })) || [],
       meLiked,
     };
+}
+
+/**
+ * 老点赞数据里 email 可能为空；用同名评论的邮箱做 best-effort 补齐。
+ * 这样详情页点赞头像和通知里的点赞头像会走同一套 Cravatar/WeAvatar 解析。
+ */
+async function buildLikeNameEmailMap(posts: any[]): Promise<Map<string, string>> {
+  const names = new Set<string>();
+  for (const post of posts) {
+    for (const like of post.likes || []) {
+      if (like.status === "like" && !like.email && !like.user?.email && like.name) {
+        names.add(String(like.name));
+      }
+    }
+  }
+  const map = new Map<string, string>();
+  if (names.size === 0) return map;
+  const comments = await Comment.findAll({
+    where: { authorName: { [Op.in]: Array.from(names) } },
+    attributes: ["authorName", "email"],
+    order: [["createdAt", "DESC"]],
+  });
+  for (const comment of comments) {
+    if (comment.email && !map.has(comment.authorName)) {
+      map.set(comment.authorName, comment.email);
+    }
+  }
+  return map;
 }
 
 // GET /api/posts - list posts with pagination（排除广告，广告由 /api/ads 单独提供）
@@ -364,8 +396,12 @@ router.get("/", authenticateOptional, async (req: AuthRequest, res: Response) =>
     }
   }
 
+  const likeNameToEmail = await buildLikeNameEmailMap(posts);
+
   res.json({
-    data: posts.map((p: any) => formatPost(p, likedPostIds.has(p.id), commentLikesMap)),
+    data: posts.map((p: any) =>
+      formatPost(p, likedPostIds.has(p.id), commentLikesMap, undefined, likeNameToEmail)
+    ),
     pagination: { page, limit, total: count, totalPages: Math.ceil(count / limit), hasMore: page * limit < count },
   });
 });
@@ -471,7 +507,8 @@ router.get("/:id", authenticateOptional, async (req: AuthRequest, res: Response)
     for (const row of authorCommentLikes) authorLikedIds.add(row.commentId);
   }
 
-  res.json(formatPost(post, meLiked, commentLikesMap, authorLikedIds));
+  const likeNameToEmail = await buildLikeNameEmailMap([post]);
+  res.json(formatPost(post, meLiked, commentLikesMap, authorLikedIds, likeNameToEmail));
 });
 
 // POST /api/posts - create post (admin only)
