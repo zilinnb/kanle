@@ -47,6 +47,7 @@ router.post(
     body("desc").optional().trim().isLength({ max: 255 }),
     body("email").optional().trim().isLength({ max: 255 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
+    body("category").optional().trim().isLength({ max: 50 }),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -60,6 +61,7 @@ router.post(
       desc: req.body.desc || "",
       email: req.body.email || "",
       avatar: req.body.avatar || "",
+      category: req.body.category || "",
     });
     res.status(201).json(link);
   }
@@ -76,6 +78,7 @@ router.put(
     body("desc").optional().trim().isLength({ max: 255 }),
     body("email").optional().trim().isLength({ max: 255 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
+    body("category").optional().trim().isLength({ max: 50 }),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -94,6 +97,7 @@ router.put(
       desc: req.body.desc ?? link.desc,
       email: req.body.email ?? link.email,
       avatar: req.body.avatar ?? link.avatar,
+      category: req.body.category ?? link.category,
     });
     res.json(link);
   }

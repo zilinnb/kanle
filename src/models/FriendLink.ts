@@ -8,10 +8,11 @@ interface FriendLinkAttributes {
   desc: string;
   email: string;
   avatar: string;
+  category: string;
   sort: number;
 }
 
-interface FriendLinkCreationAttributes extends Optional<FriendLinkAttributes, "id" | "desc" | "email" | "avatar" | "sort"> {}
+interface FriendLinkCreationAttributes extends Optional<FriendLinkAttributes, "id" | "desc" | "email" | "avatar" | "category" | "sort"> {}
 
 class FriendLink
   extends Model<FriendLinkAttributes, FriendLinkCreationAttributes>
@@ -23,6 +24,7 @@ class FriendLink
   declare desc: string;
   declare email: string;
   declare avatar: string;
+  declare category: string;
   declare sort: number;
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
@@ -55,6 +57,11 @@ FriendLink.init(
     },
     avatar: {
       type: DataTypes.STRING(512),
+      allowNull: false,
+      defaultValue: "",
+    },
+    category: {
+      type: DataTypes.STRING(50),
       allowNull: false,
       defaultValue: "",
     },
