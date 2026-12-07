@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import bcrypt from "bcryptjs";
 import { body, param, validationResult } from "express-validator";
+import { Op } from "sequelize";
 import sequelize from "../config/database";
 import { User, Post, Comment, Like, SiteSetting } from "../models";
 import { authenticate, requireAdmin, AuthRequest } from "../middleware/auth";
@@ -253,42 +254,81 @@ router.post(
   }
 );
 
-// GET /api/admin/comments - list all comments with post info
-router.get("/comments", authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
-  const comments = await Comment.findAll({
+// GET /api/admin/comments - list comments with post info
+// 支持 ?page/limit/search 分页；不传 page 时保持旧的数组返回，兼容旧调用。
+router.get("/comments", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  const paginated = req.query.page !== undefined;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const search = String(req.query.search || "").trim();
+
+  const where = search
+    ? {
+        [Op.or]: [
+          { authorName: { [Op.like]: `%${search}%` } },
+          { email: { [Op.like]: `%${search}%` } },
+          { content: { [Op.like]: `%${search}%` } },
+          { website: { [Op.like]: `%${search}%` } },
+        ],
+      }
+    : undefined;
+
+  const options: any = {
+    where,
     include: [
       {
         model: Post,
         as: "post",
         attributes: ["id", "content"],
-        include: [
-          { model: User, as: "author", attributes: ["nickname"] },
-        ],
+        include: [{ model: User, as: "author", attributes: ["nickname"] }],
       },
     ],
     order: [["createdAt", "DESC"]],
-  });
+  };
+  if (paginated) {
+    options.limit = limit;
+    options.offset = (page - 1) * limit;
+  }
 
-  res.json(
-    comments.map((c) => ({
-      id: c.id,
-      author: c.authorName,
-      email: c.email,
-      website: c.website,
-      content: c.content,
-      replyTo: c.replyTo,
-      replyToId: c.replyToId,
-      region: c.region || "",
-      createdAt: c.createdAt,
-      post: c.post
-        ? {
-            id: c.post.id,
-            content: c.post.content?.slice(0, 50) || "",
-            author: c.post.author?.nickname || "",
-          }
-        : null,
-    }))
-  );
+  const result = paginated
+    ? await Comment.findAndCountAll(options)
+    : await Comment.findAll(options);
+  const comments = paginated ? (result as any).rows : (result as any[]);
+  const total = paginated ? (result as any).count : comments.length;
+
+  const mapped = comments.map((c: any) => ({
+    id: c.id,
+    author: c.authorName,
+    email: c.email,
+    website: c.website,
+    content: c.content,
+    replyTo: c.replyTo,
+    replyToId: c.replyToId,
+    region: c.region || "",
+    createdAt: c.createdAt,
+    post: c.post
+      ? {
+          id: c.post.id,
+          content: c.post.content?.slice(0, 50) || "",
+          author: c.post.author?.nickname || "",
+        }
+      : null,
+  }));
+
+  if (paginated) {
+    res.json({
+      data: mapped,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasMore: page * limit < total,
+      },
+    });
+    return;
+  }
+  res.json(mapped);
 });
 
 // DELETE /api/admin/comments/:id - delete a comment
