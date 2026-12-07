@@ -9,7 +9,7 @@ export function avatarUrl(email: string, size: number = 80): string {
     .createHash("md5")
     .update((email || "").trim().toLowerCase())
     .digest("hex");
-  const defaultAvatar = encodeURIComponent("https://kanle.net/default-avatar.jpg");
+  const defaultAvatar = encodeURIComponent("https://kanle.net/default-avatar.webp");
   return `https://cravatar.com/avatar/${hash}?s=${size}&d=${defaultAvatar}&r=g`;
 }
 
