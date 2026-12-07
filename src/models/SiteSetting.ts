@@ -7,6 +7,8 @@ interface SiteSettingAttributes {
   description: string;
   keywords: string;
   domain: string;
+  /** 头像服务：auto=WeAvatar 优先失败切 Cravatar，weavatar，cravatar */
+  avatarProvider: string;
   beian: string;
   faviconUrl: string;
   ogImage: string;
@@ -113,7 +115,7 @@ interface SiteSettingAttributes {
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "appreciationEnabled" | "appreciationQr" | "appreciationText" | "aiSkills" | "seasonBackgrounds"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "avatarProvider" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "appreciationEnabled" | "appreciationQr" | "appreciationText" | "aiSkills" | "seasonBackgrounds"
 > {}
 
 class SiteSetting
@@ -125,6 +127,7 @@ class SiteSetting
   declare description: string;
   declare keywords: string;
   declare domain: string;
+  declare avatarProvider: string;
   declare beian: string;
   declare faviconUrl: string;
   declare ogImage: string;
@@ -223,6 +226,12 @@ SiteSetting.init(
       type: DataTypes.STRING(255),
       allowNull: false,
       defaultValue: "",
+    },
+    avatarProvider: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: "auto",
+      field: "avatarProvider",
     },
     beian: {
       type: DataTypes.STRING(100),

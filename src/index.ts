@@ -23,6 +23,7 @@ import doubanRoutes from "./routes/douban";
 import rssRoutes from "./routes/rss";
 import analyticsRoutes from "./routes/analytics";
 import aiRoutes from "./routes/ai";
+import avatarRoutes from "./routes/avatar";
 import { visitorCookieMiddleware } from "./middleware/visitor-cookie";
 import { backupDirtyMiddleware } from "./middleware/backup-dirty";
 import { sendBackupAlert } from "./services/email-service";
@@ -124,6 +125,7 @@ app.use("/api/douban", doubanRoutes);
 app.use("/api/rss", rssRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/avatar", avatarRoutes);
 
 // Error handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

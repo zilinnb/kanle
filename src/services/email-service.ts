@@ -1,16 +1,11 @@
 import nodemailer from "nodemailer";
-import crypto from "crypto";
 import { SiteSetting, User, Post, Comment } from "../models";
 import { replaceEmojiShortcodes } from "../utils/emoji";
 
-/** 生成 Cravatar 头像 URL */
+/** 邮件头像统一走本站代理，确保 WeAvatar/Cravatar 和默认头像策略与前台一致 */
 export function avatarUrl(email: string, size: number = 80): string {
-  const hash = crypto
-    .createHash("md5")
-    .update((email || "").trim().toLowerCase())
-    .digest("hex");
-  const defaultAvatar = encodeURIComponent("https://kanle.net/default-avatar.webp");
-  return `https://cravatar.com/avatar/${hash}?s=${size}&d=${defaultAvatar}&r=g`;
+  const origin = (process.env.PUBLIC_API_ORIGIN || "https://admin.kanle.net").replace(/\/$/, "");
+  return `${origin}/api/avatar?email=${encodeURIComponent(email || "")}&size=${size}`;
 }
 
 /**
