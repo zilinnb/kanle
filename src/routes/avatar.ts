@@ -47,6 +47,33 @@ function providerUrl(provider: "weavatar" | "cravatar", source: string, size: nu
   return `https://cravatar.com/avatar/${md5(source)}?s=${size}&d=404&r=g`;
 }
 
+function qqNumber(source: string): string {
+  const match = source.match(/^(\d{5,12})@qq\.com$/i);
+  return match ? match[1] : "";
+}
+
+async function fetchQqAvatar(qq: string, size: number): Promise<CachedAvatar | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+  try {
+    const res = await fetch(`https://q1.qlogo.cn/g?b=qq&nk=${encodeURIComponent(qq)}&s=${size}`, {
+      signal: controller.signal,
+      redirect: "follow",
+      headers: { "User-Agent": "kanle-avatar-proxy/1.0", Accept: "image/*" },
+    });
+    if (!res.ok) return null;
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.startsWith("image/")) return null;
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.length < 32) return null;
+    return { buffer, contentType, expiresAt: Date.now() + CACHE_TTL };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchAvatar(
   provider: "weavatar" | "cravatar",
   source: string,
@@ -107,6 +134,19 @@ router.get("/", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "public, max-age=21600");
     res.send(cached.buffer);
     return;
+  }
+
+  // 数字 QQ 邮箱优先走 QQ 官方头像，避免 WeAvatar 限流时退回默认图
+  const qq = qqNumber(source);
+  if (provider === "auto" && qq) {
+    const qqAvatar = await fetchQqAvatar(qq, size);
+    if (qqAvatar) {
+      cache.set(key, qqAvatar);
+      res.setHeader("Content-Type", qqAvatar.contentType);
+      res.setHeader("Cache-Control", "public, max-age=21600");
+      res.send(qqAvatar.buffer);
+      return;
+    }
   }
 
   const providers: Array<"weavatar" | "cravatar"> =
