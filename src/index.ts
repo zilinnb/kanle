@@ -72,8 +72,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// 秀米/135/公众号富文本可能包含大量内联样式和图片，默认 100kb 会直接 413
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 app.use(cookieParser());
 app.use(visitorCookieMiddleware);
 // 任何写接口成功后标记一次备份 dirty；由服务器定时任务合并上传
