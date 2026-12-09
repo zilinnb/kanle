@@ -54,6 +54,8 @@ async function checkFriendLinksHealth() {
     healthCheckRunning = false;
   }
 }
+setTimeout(() => void checkFriendLinksHealth(), 15000).unref?.();
+setInterval(() => void checkFriendLinksHealth(), 6 * 60 * 60 * 1000).unref?.();
 const router = Router();
 
 // GET /api/friends - public list (random order, refresh-shuffled)
