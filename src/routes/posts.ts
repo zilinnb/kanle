@@ -1181,6 +1181,52 @@ router.post(
   }
 );
 
+// POST /api/posts/:id/comments/:commentId/reject — 拒绝待审核评论：永久封禁邮箱/IP 后删除
+router.post(
+  "/:id/comments/:commentId/reject",
+  authenticate,
+  requireAdmin,
+  [param("id").isUUID(), param("commentId").isUUID()],
+  async (req: AuthRequest, res: Response) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ errors: errors.array() });
+      return;
+    }
+    const comment = await Comment.findOne({
+      where: { id: req.params.commentId as string, postId: req.params.id as string },
+    });
+    if (!comment) {
+      res.status(404).json({ message: "评论不存在" });
+      return;
+    }
+
+    const bannedEmail = String(comment.email || "").trim();
+    const bannedIp = String(comment.ip || "").trim();
+    if (bannedEmail) {
+      await blacklistService.add("email", bannedEmail, "评论审核拒绝：永久封禁", null);
+    }
+    if (bannedIp) {
+      await blacklistService.add("ip", bannedIp, "评论审核拒绝：永久封禁", null);
+    }
+
+    // 连同该待审核评论下的回复一起删除，避免留下孤儿评论
+    await Comment.destroy({
+      where: {
+        postId: comment.postId,
+        [Op.or]: [{ id: comment.id }, { replyToId: comment.id }],
+      },
+    });
+
+    res.json({
+      ok: true,
+      id: comment.id,
+      bannedEmail: bannedEmail || null,
+      bannedIp: bannedIp || null,
+    });
+  }
+);
+
 // POST /api/posts/:id/comments/:commentId/approve — 管理员通过待审核评论
 router.post(
   "/:id/comments/:commentId/approve",
