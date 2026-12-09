@@ -223,6 +223,76 @@ router.post(
   }
 );
 
+/** 删除单个媒体对应的存储文件（记录由调用方销毁） */
+async function deleteMediaStorage(media: Media): Promise<void> {
+  if (media.storageType === "upyun") {
+    try {
+      const cfg = await getUpyunConfig();
+      const remotePath = extractRemotePath(media.url, cfg.domain, cfg.path);
+      if (remotePath) {
+        await deleteFromUpyun(remotePath);
+      }
+    } catch {
+      // 远端删除失败不阻塞，仅记录
+      console.log(`[media] 又拍云文件删除失败: ${media.url}`);
+    }
+  } else if (media.storageType === "local") {
+    try {
+      const localPath = media.url.replace(/^\/uploads\//, "");
+      const fullPath = path.join(uploadDir, localPath);
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    } catch {
+      // 本地删除失败不阻塞
+    }
+  }
+}
+
+// POST /api/media/batch-delete — 批量删除媒体文件
+router.post(
+  "/batch-delete",
+  authenticate,
+  requireAdmin,
+  async (req: AuthRequest, res: Response) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const uuidRe =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (ids.length === 0 || ids.length > 200) {
+      res.status(400).json({ message: "请选择 1-200 个媒体文件" });
+      return;
+    }
+    if (!ids.every((id: unknown) => typeof id === "string" && uuidRe.test(id))) {
+      res.status(400).json({ message: "媒体 ID 格式不正确" });
+      return;
+    }
+
+    const { Op } = require("sequelize");
+    const records = await Media.findAll({ where: { id: { [Op.in]: ids } } });
+    let deleted = 0;
+    let failed = 0;
+
+    for (const media of records) {
+      try {
+        await deleteMediaStorage(media);
+        await media.destroy();
+        deleted += 1;
+      } catch (err: any) {
+        failed += 1;
+        console.error(`[media] 批量删除失败 ${media.id}:`, err?.message || err);
+      }
+    }
+
+    res.json({
+      requested: ids.length,
+      deleted,
+      failed,
+      missing: ids.length - records.length,
+    });
+  }
+);
+
 // DELETE /api/media/:id — 删除媒体文件
 router.delete(
   "/:id",
@@ -242,31 +312,7 @@ router.delete(
       return;
     }
 
-    // 删除远端文件
-    if (media.storageType === "upyun") {
-      try {
-        const cfg = await getUpyunConfig();
-        const remotePath = extractRemotePath(media.url, cfg.domain, cfg.path);
-        if (remotePath) {
-          await deleteFromUpyun(remotePath);
-        }
-      } catch {
-        // 远端删除失败不阻塞，仅记录
-        console.log(`[media] 又拍云文件删除失败: ${media.url}`);
-      }
-    } else if (media.storageType === "local") {
-      // 删除本地文件
-      try {
-        const localPath = media.url.replace(/^\/uploads\//, "");
-        const fullPath = path.join(uploadDir, localPath);
-        if (fs.existsSync(fullPath)) {
-          fs.unlinkSync(fullPath);
-        }
-      } catch {
-        // 本地删除失败不阻塞
-      }
-    }
-
+    await deleteMediaStorage(media);
     await media.destroy();
     res.status(204).send();
   }

@@ -14,6 +14,7 @@ import { sendCommentNotification } from "../services/email-service";
 import { parseVideoFromUrl, ParseError } from "./video-parse";
 import { getMusicSourceLabel } from "../utils/music-source";
 import { summarizeArticle, logAiRecord } from "../services/ai-service";
+import { createCommentChallenge, verifyCommentGuard } from "../services/comment-guard";
 
 const router = Router();
 
@@ -406,6 +407,11 @@ router.get("/", authenticateOptional, async (req: AuthRequest, res: Response) =>
   });
 });
 
+// GET /api/posts/comments/challenge — 评论行为检测挑战（公开、一次性）
+router.get("/comments/challenge", async (_req: Request, res: Response) => {
+  res.set("Cache-Control", "no-store");
+  res.json(createCommentChallenge());
+});
 // GET /api/posts/:id — 支持 UUID 和 shortId 两种格式
 router.get("/:id", authenticateOptional, async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
@@ -874,6 +880,67 @@ router.post(
 
     // 评论防刷总开关：关闭时跳过黑名单和限流检查，仅记录 IP
     const antiSpamEnabled = await blacklistService.isAntiSpamEnabled();
+
+    // AI/机器人评论静默检测：
+    // - 老访客（已有评论）和登录用户直接放行
+    // - 新访客校验一次性 challenge + 浏览器行为
+    // - 命中时不返回错误、不创建评论，仅黑名单邮箱/IP；让 AI 以为提交成功
+    if (antiSpamEnabled) {
+      const guard = verifyCommentGuard(req.body.commentGuard);
+      const isLoggedIn = !!req.user;
+      const existingCommenter = normalizedEmail
+        ? await Comment.count({ where: { email: normalizedEmail } })
+        : 0;
+      const trusted = isLoggedIn || existingCommenter > 0;
+
+      if (!trusted && guard.suspicious) {
+        if (guard.hardBot) {
+          const banMs = 7 * 24 * 60 * 60 * 1000;
+          if (normalizedEmail) {
+            await blacklistService.add(
+              "email",
+              normalizedEmail,
+              `AI 评论自动检测：${guard.reason}`,
+              banMs
+            );
+          }
+          if (ip) {
+            await blacklistService.add(
+              "ip",
+              ip,
+              `AI 评论自动检测：${guard.reason}`,
+              banMs
+            );
+          }
+        }
+
+        console.warn("[comment-guard] 静默拦截机器人评论", {
+          email: normalizedEmail,
+          ip,
+          reason: guard.reason,
+          hardBot: guard.hardBot,
+        });
+
+        const fakeId = require("crypto").randomUUID();
+        res.status(201).json({
+          id: fakeId,
+          author: req.body.authorName,
+          email,
+          website: req.body.website || null,
+          replyTo: req.body.replyTo || null,
+          replyToEmail: req.body.replyToEmail || null,
+          replyToId: req.body.replyToId || null,
+          content: req.body.content,
+          createdAt: new Date().toISOString(),
+          likeCount: 0,
+          meLiked: false,
+          isAuthor: false,
+          region: commentRegion || "",
+        });
+        return;
+      }
+    }
+
     if (antiSpamEnabled) {
       // 1. 黑名单检查（邮箱或 IP 任一命中即拒绝）
       const ban = await blacklistService.check(email, ip);
