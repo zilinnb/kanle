@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { body, validationResult } from "express-validator";
 import RSSParser from "rss-parser";
 import { RssSource, RssArticle } from "../models";
-import { authenticate, requireAdmin, AuthRequest } from "../middleware/auth";
+import { authenticate, authenticateOptional, requireAdmin, AuthRequest } from "../middleware/auth";
 
 const router = Router();
 const parser = new RSSParser({
@@ -149,7 +149,7 @@ router.get("/articles", async (req: Request, res: Response) => {
   const limit = Math.max(1, Math.min(50, parseInt(String(req.query.limit || "20")) || 20));
 
   const { rows, count } = await RssArticle.findAndCountAll({
-    include: [{ association: "source", attributes: ["id", "name", "avatar", "url"] }],
+    include: [{ association: "source", attributes: ["id", "name", "avatar", "url"], where: { isVisible: true }, required: true }],
     order: [["pubDate", "DESC"], ["createdAt", "DESC"]],
     offset: (page - 1) * limit,
     limit,
@@ -162,9 +162,10 @@ router.get("/articles", async (req: Request, res: Response) => {
   });
 });
 
-// GET /api/rss/sources - 获取订阅源列表（公开）
-router.get("/sources", async (_req: Request, res: Response) => {
+// GET /api/rss/sources - 获取订阅源列表（公开；管理员可见隐藏源）
+router.get("/sources", authenticateOptional, async (req: AuthRequest, res: Response) => {
   const sources = await RssSource.findAll({
+    where: req.user?.role === "admin" ? undefined : { isVisible: true },
     order: [["sort", "ASC"], ["createdAt", "ASC"]],
     include: [{ association: "articles", attributes: ["id"], required: false }],
   });
@@ -176,6 +177,7 @@ router.get("/sources", async (_req: Request, res: Response) => {
       avatar: s.avatar,
       desc: s.desc,
       sort: s.sort,
+      isVisible: s.isVisible,
       articleCount: (s as unknown as { articles?: unknown[] }).articles?.length || 0,
     })),
   });
@@ -193,6 +195,7 @@ router.post(
     body("url").trim().isLength({ min: 1, max: 500 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
     body("desc").optional().trim().isLength({ max: 255 }),
+    body("isVisible").optional().isBoolean(),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -205,6 +208,7 @@ router.post(
       url: req.body.url,
       avatar: req.body.avatar || "",
       desc: req.body.desc || "",
+      isVisible: req.body.isVisible !== false,
     });
     // 创建后立即抓取
     fetchRssSource(source).catch(() => {});
@@ -222,6 +226,7 @@ router.put(
     body("url").optional().trim().isLength({ min: 1, max: 500 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
     body("desc").optional().trim().isLength({ max: 255 }),
+    body("isVisible").optional().isBoolean(),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -239,6 +244,7 @@ router.put(
       url: req.body.url ?? source.url,
       avatar: req.body.avatar ?? source.avatar,
       desc: req.body.desc ?? source.desc,
+      isVisible: req.body.isVisible ?? source.isVisible,
     });
     // URL 变更后重新抓取
     if (req.body.url && req.body.url !== source.url) {

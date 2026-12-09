@@ -14,6 +14,7 @@ interface CommentAttributes {
   content: string;
   ip?: string;
   region?: string;
+  status?: "approved" | "pending";
 }
 
 interface CommentCreationAttributes
@@ -34,6 +35,7 @@ class Comment
   declare content: string;
   declare ip?: string;
   declare region?: string;
+  declare status: "approved" | "pending";
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
   // Association
@@ -92,6 +94,11 @@ Comment.init(
     region: {
       type: DataTypes.STRING(20),
       allowNull: true,
+    },
+    status: {
+      type: DataTypes.ENUM("approved", "pending"),
+      allowNull: false,
+      defaultValue: "approved",
     },
   },
   {

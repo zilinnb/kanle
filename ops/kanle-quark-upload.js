@@ -139,6 +139,50 @@ async function syncMedia(token, localRoot, remoteRoot, stateFile, full) {
   return { uploaded, skipped };
 }
 
+async function listRemote(token, remoteDir) {
+  const response = await fetch(`${OPENLIST_URL}/api/fs/list`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: token },
+    body: JSON.stringify({ path: remoteDir, password: "", page: 1, per_page: 500, refresh: false }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.code !== 200) {
+    throw new Error(`list ${remoteDir} failed: HTTP ${response.status} ${data.message || ""}`);
+  }
+  return Array.isArray(data.data?.content) ? data.data.content : [];
+}
+
+async function pruneRemote(token, remoteRoot, keepDays) {
+  if (!keepDays || keepDays <= 0) return;
+  const cutoff = Date.now() - keepDays * 24 * 60 * 60 * 1000;
+  for (const sub of ["db", "manifest"]) {
+    const dir = `${remoteRoot.replace(/\/$/, "")}/${sub}`;
+    let entries = [];
+    try {
+      entries = await listRemote(token, dir);
+    } catch (error) {
+      log(`prune ${dir} skipped: ${error.message}`);
+      continue;
+    }
+    const expired = entries
+      .filter((entry) => !entry.is_dir && entry.name && entry.modified)
+      .filter((entry) => new Date(entry.modified).getTime() < cutoff)
+      .map((entry) => entry.name);
+    if (expired.length === 0) continue;
+    try {
+      const response = await fetch(`${OPENLIST_URL}/api/fs/remove`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: token },
+        body: JSON.stringify({ dir, names: expired }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.code !== 200) throw new Error(`HTTP ${response.status} ${data.message || ""}`);
+      log(`pruned ${expired.length} old files from ${dir}`);
+    } catch (error) {
+      log(`prune ${dir} failed: ${error.message}`);
+    }
+  }
+}
 (async () => {
   const token = await login();
   const remoteRoot = arg("--root", DEFAULT_REMOTE_ROOT).replace(/\/$/, "");
@@ -148,6 +192,7 @@ async function syncMedia(token, localRoot, remoteRoot, stateFile, full) {
   const mediaRemote = arg("--media-remote", `${remoteRoot}/media/uploads`);
   const stateFile = arg("--state", "/www/backup/kanle/media-state.json");
   const fullMedia = hasFlag("--full-media");
+  const pruneDays = Number(arg("--prune-days", "0")) || 0;
 
   if (dbFile) {
     const remote = `${remoteRoot}/db/${path.basename(dbFile)}`;
@@ -162,6 +207,7 @@ async function syncMedia(token, localRoot, remoteRoot, stateFile, full) {
   if (mediaDir) {
     await syncMedia(token, mediaDir, mediaRemote, stateFile, fullMedia);
   }
+  await pruneRemote(token, remoteRoot, pruneDays);
   log("done");
 })().catch((error) => {
   console.error(`[quark-upload] ERROR: ${error.message}`);

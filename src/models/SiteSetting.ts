@@ -51,6 +51,8 @@ interface SiteSettingAttributes {
   adOnArchives: boolean;
   /** 评论防刷（限流 + 黑名单）总开关，默认开启 */
   commentAntiSpamEnabled: boolean;
+  /** 评论审核：开启后新评论先进入待审核 */
+  commentModerationEnabled: boolean;
   /** RSS 订阅总开关，关闭后 /feed 返回 404 */
   rssEnabled: boolean;
   /** RSS 是否包含动态（moment），关闭后只订阅文章（article） */
@@ -115,7 +117,7 @@ interface SiteSettingAttributes {
 
 interface SiteSettingCreationAttributes extends Optional<
   SiteSettingAttributes,
-  "id" | "siteName" | "description" | "keywords" | "domain" | "avatarProvider" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "appreciationEnabled" | "appreciationQr" | "appreciationText" | "aiSkills" | "seasonBackgrounds"
+  "id" | "siteName" | "description" | "keywords" | "domain" | "avatarProvider" | "beian" | "faviconUrl" | "ogImage" | "musicUrl" | "musicId" | "musicSource" | "playlistId" | "backgroundImages" | "backgroundMode" | "backgroundFixed" | "backgroundRandom" | "darkModeEnabled" | "darkModeStartTime" | "darkModeEndTime" | "emailNotifyEnabled" | "notifyEmail" | "smtpHost" | "smtpPort" | "smtpSecure" | "smtpUser" | "smtpPass" | "smtpFrom" | "emailTemplate" | "upyunEnabled" | "upyunBucket" | "upyunOperator" | "upyunPassword" | "upyunDomain" | "upyunPath" | "amapJsKey" | "amapSecurityJsCode" | "amapKey" | "beianUrl" | "socialLinks" | "postCollapseLength" | "fontUrl" | "adOnArchives" | "commentAntiSpamEnabled" | "rssEnabled" | "rssIncludeMoments" | "minimalMode" | "doubanId" | "bannedWords" | "musicAutoplay" | "cdnProxyUrl" | "videoProxyMode" | "videoProxyUrl" | "backgroundVideoSources" | "analyticsCode" | "laAccessKey" | "laSecretKey" | "laMaskId" | "deepseekApiKey" | "aiProtocol" | "aiBaseUrl" | "aiModel" | "aiApiKey" | "aiImageProtocol" | "aiImageBaseUrl" | "aiImageApiKey" | "aiImageModel" | "aiImageSize" | "aiSummaryEnabled" | "appreciationEnabled" | "appreciationQr" | "appreciationText" | "aiSkills" | "seasonBackgrounds" | "commentModerationEnabled"
 > {}
 
 class SiteSetting
@@ -166,6 +168,7 @@ class SiteSetting
   declare fontUrl: string;
   declare adOnArchives: boolean;
   declare commentAntiSpamEnabled: boolean;
+  declare commentModerationEnabled: boolean;
   declare rssEnabled: boolean;
   declare rssIncludeMoments: boolean;
   declare minimalMode: boolean;
@@ -425,6 +428,11 @@ SiteSetting.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: true,
+    },
+    commentModerationEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
     rssEnabled: {
       type: DataTypes.BOOLEAN,

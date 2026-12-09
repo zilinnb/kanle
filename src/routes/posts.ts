@@ -267,6 +267,7 @@ function formatPost(
           meLiked: likeData?.meLiked ?? false,
           authorLiked: authorLikedIds?.has(c.id) ?? false,
           isAuthor,
+          status: c.status || "approved",
           region: c.region || "",
         };
       })),
@@ -333,7 +334,7 @@ router.get("/", authenticateOptional, async (req: AuthRequest, res: Response) =>
     where,
     include: [
       { model: User, as: "author", attributes: ["id", "email", "username", "nickname", "avatar", "cover", "bio"] },
-      { model: Comment, as: "comments" },
+      { model: Comment, as: "comments", ...(req.user?.role === "admin" ? {} : { where: { status: "approved" }, required: false }) },
       { model: Like, as: "likes", include: [{ model: User, as: "user", attributes: ["email"], required: false }] },
     ],
     order: [["pinned", "DESC"], ["createdAt", "DESC"]],
@@ -422,7 +423,7 @@ router.get("/:id", authenticateOptional, async (req: AuthRequest, res: Response)
     where,
     include: [
       { model: User, as: "author", attributes: ["id", "email", "username", "nickname", "avatar", "cover", "bio"] },
-      { model: Comment, as: "comments" },
+      { model: Comment, as: "comments", ...(req.user?.role === "admin" ? {} : { where: { status: "approved" }, required: false }) },
       { model: Like, as: "likes", include: [{ model: User, as: "user", attributes: ["email"], required: false }] },
     ],
   });
@@ -628,7 +629,7 @@ router.post(
     const full = await Post.findByPk(post!.id, {
       include: [
         { model: User, as: "author", attributes: ["id", "email", "username", "nickname", "avatar", "cover", "bio"] },
-        { model: Comment, as: "comments" },
+        { model: Comment, as: "comments", ...(req.user?.role === "admin" ? {} : { where: { status: "approved" }, required: false }) },
         { model: Like, as: "likes", include: [{ model: User, as: "user", attributes: ["email"], required: false }] },
       ],
     });
@@ -1081,6 +1082,13 @@ router.post(
       return;
     }
 
+    const moderationSetting = await SiteSetting.findByPk(1);
+    const isAdminUser = req.user?.role === "admin";
+    const commentStatus =
+      moderationSetting?.commentModerationEnabled && !isAdminUser
+        ? "pending"
+        : "approved";
+
     const comment = await Comment.create({
       postId: post.id,
       authorName: req.body.authorName,
@@ -1092,7 +1100,16 @@ router.post(
       content: req.body.content,
       ip,
       region: commentRegion,
+      status: commentStatus,
     });
+
+    // 管理员回复待审核评论时，视为人工通过
+    if (isAdminUser && req.body.replyToId) {
+      await Comment.update(
+        { status: "approved" },
+        { where: { id: req.body.replyToId, status: "pending" } }
+      );
+    }
 
     // 评论成功后记录一次命中（用于后续限流计数），并重置该用户的违规计数
     if (antiSpamEnabled) recordCommentSuccess(email, ip);
@@ -1164,6 +1181,29 @@ router.post(
   }
 );
 
+// POST /api/posts/:id/comments/:commentId/approve — 管理员通过待审核评论
+router.post(
+  "/:id/comments/:commentId/approve",
+  authenticate,
+  requireAdmin,
+  [param("id").isUUID(), param("commentId").isUUID()],
+  async (req: AuthRequest, res: Response) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ errors: errors.array() });
+      return;
+    }
+    const comment = await Comment.findOne({
+      where: { id: req.params.commentId as string, postId: req.params.id as string },
+    });
+    if (!comment) {
+      res.status(404).json({ message: "评论不存在" });
+      return;
+    }
+    await comment.update({ status: "approved" });
+    res.json({ ok: true, id: comment.id, status: "approved" });
+  }
+);
 // POST /api/posts/:id/comments/:commentId/likes
 // 评论点赞 toggle — 复用 buildIdentity 与帖子点赞 toggle 逻辑：
 //   - 验证 comment 属于 post（防越权）
@@ -1195,6 +1235,11 @@ router.post(
     if (!comment) {
       res.status(404).json({ message: "评论不存在" });
       return;
+    }
+
+    // 管理员点赞待审核评论，视为人工通过
+    if (req.user?.role === "admin" && comment.status === "pending") {
+      await comment.update({ status: "approved" });
     }
 
     const userId = req.user?.id;

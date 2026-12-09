@@ -2,13 +2,65 @@ import { Router, Request, Response } from "express";
 import { body, validationResult } from "express-validator";
 import { Sequelize } from "sequelize";
 import { FriendLink } from "../models";
-import { authenticate, requireAdmin, AuthRequest } from "../middleware/auth";
+import { authenticate, authenticateOptional, requireAdmin, AuthRequest } from "../middleware/auth";
 
+const OFFLINE_HIDE_DAYS = 10;
+const CHECK_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
+let healthCheckRunning = false;
+
+/** 友链健康检查：最多 3 天跑一次；连续离线 10 天自动隐藏。 */
+async function checkFriendLinksHealth() {
+  if (healthCheckRunning) return;
+  healthCheckRunning = true;
+  try {
+  const links = await FriendLink.findAll();
+  const now = Date.now();
+  for (const link of links) {
+    const last = link.lastCheckedAt ? new Date(link.lastCheckedAt).getTime() : 0;
+    if (now - last < CHECK_INTERVAL_MS) {
+      if (link.isOnline === false && link.offlineSince) {
+        const offlineDays = (now - new Date(link.offlineSince).getTime()) / 86400000;
+        if (offlineDays >= OFFLINE_HIDE_DAYS && link.isVisible) {
+          await link.update({ isVisible: false });
+        }
+      }
+      continue;
+    }
+    let online = false;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const response = await fetch(link.url, {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal,
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; kanle-friend-check/1.0)" },
+      });
+      clearTimeout(timer);
+      online = response.status >= 200 && response.status < 500;
+    } catch {
+      online = false;
+    }
+    const offlineSince = online ? null : link.offlineSince || new Date();
+    await link.update({ lastCheckedAt: new Date(), isOnline: online, offlineSince });
+    if (!online && offlineSince) {
+      const offlineDays = (now - new Date(offlineSince).getTime()) / 86400000;
+      if (offlineDays >= OFFLINE_HIDE_DAYS && link.isVisible) {
+        await link.update({ isVisible: false });
+      }
+    }
+  }
+  } finally {
+    healthCheckRunning = false;
+  }
+}
 const router = Router();
 
 // GET /api/friends - public list (random order, refresh-shuffled)
 // 不带分页参数时返回全部并随机排序；带 ?page=&limit= 时按创建时间分页（管理后台用）
-router.get("/", async (req: Request, res: Response) => {
+router.get("/", authenticateOptional, async (req: AuthRequest, res: Response) => {
+  const isAdmin = req.user?.role === "admin";
+  void checkFriendLinksHealth();
   const page = parseInt(String(req.query.page || "0")) || 0;
   const limit = page > 0 ? Math.max(1, Math.min(100, parseInt(String(req.query.limit || "10")) || 10)) : 0;
 
@@ -26,6 +78,7 @@ router.get("/", async (req: Request, res: Response) => {
   }
 
   const links = await FriendLink.findAll({
+    where: isAdmin ? undefined : { isVisible: true },
     order: [Sequelize.literal("RAND()")],
   });
   // 前台展示数据库中的全部友链，不做服务端探测过滤。
@@ -48,6 +101,7 @@ router.post(
     body("email").optional().trim().isLength({ max: 255 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
     body("category").optional().trim().isLength({ max: 50 }),
+    body("isVisible").optional().isBoolean(),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -62,6 +116,7 @@ router.post(
       email: req.body.email || "",
       avatar: req.body.avatar || "",
       category: req.body.category || "",
+      isVisible: req.body.isVisible !== false,
     });
     res.status(201).json(link);
   }
@@ -79,6 +134,7 @@ router.put(
     body("email").optional().trim().isLength({ max: 255 }),
     body("avatar").optional().trim().isLength({ max: 512 }),
     body("category").optional().trim().isLength({ max: 50 }),
+    body("isVisible").optional().isBoolean(),
   ],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);
@@ -98,6 +154,7 @@ router.put(
       email: req.body.email ?? link.email,
       avatar: req.body.avatar ?? link.avatar,
       category: req.body.category ?? link.category,
+      isVisible: req.body.isVisible ?? link.isVisible,
     });
     res.json(link);
   }

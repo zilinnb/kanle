@@ -8,9 +8,10 @@ interface RssSourceAttributes {
   avatar: string;
   desc: string;
   sort: number;
+  isVisible: boolean;
 }
 
-interface RssSourceCreationAttributes extends Optional<RssSourceAttributes, "id" | "avatar" | "desc" | "sort"> {}
+interface RssSourceCreationAttributes extends Optional<RssSourceAttributes, "id" | "avatar" | "desc" | "sort" | "isVisible"> {}
 
 class RssSource
   extends Model<RssSourceAttributes, RssSourceCreationAttributes>
@@ -22,6 +23,7 @@ class RssSource
   declare avatar: string;
   declare desc: string;
   declare sort: number;
+  declare isVisible: boolean;
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
 }
@@ -55,6 +57,11 @@ RssSource.init(
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0,
+    },
+    isVisible: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
     },
   },
   {

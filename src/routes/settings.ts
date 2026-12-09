@@ -59,6 +59,7 @@ router.get("/", async (_req: Request, res: Response) => {
     appreciationEnabled: !!setting.appreciationEnabled,
     appreciationQr: setting.appreciationQr || "",
     appreciationText: setting.appreciationText || "请我喝杯咖啡吧",
+    commentModerationEnabled: !!setting.commentModerationEnabled,
     defaultCover: admin?.cover || "",
   });
 });
@@ -177,6 +178,7 @@ router.put(
       darkModeStartTime: req.body.darkModeStartTime ?? setting.darkModeStartTime,
       darkModeEndTime: req.body.darkModeEndTime ?? setting.darkModeEndTime,
       adOnArchives: req.body.adOnArchives ?? setting.adOnArchives,
+      commentModerationEnabled: req.body.commentModerationEnabled ?? setting.commentModerationEnabled,
       rssEnabled: req.body.rssEnabled ?? setting.rssEnabled,
       rssIncludeMoments: req.body.rssIncludeMoments ?? setting.rssIncludeMoments,
       minimalMode: req.body.minimalMode ?? setting.minimalMode,
@@ -253,6 +255,7 @@ router.put(
       darkModeStartTime: setting.darkModeStartTime,
       darkModeEndTime: setting.darkModeEndTime,
       adOnArchives: setting.adOnArchives,
+      commentModerationEnabled: !!setting.commentModerationEnabled,
       rssEnabled: setting.rssEnabled,
       rssIncludeMoments: setting.rssIncludeMoments,
     minimalMode: setting.minimalMode,

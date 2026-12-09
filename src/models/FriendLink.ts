@@ -10,9 +10,13 @@ interface FriendLinkAttributes {
   avatar: string;
   category: string;
   sort: number;
+  isVisible: boolean;
+  lastCheckedAt: Date | null;
+  isOnline: boolean | null;
+  offlineSince: Date | null;
 }
 
-interface FriendLinkCreationAttributes extends Optional<FriendLinkAttributes, "id" | "desc" | "email" | "avatar" | "category" | "sort"> {}
+interface FriendLinkCreationAttributes extends Optional<FriendLinkAttributes, "id" | "desc" | "email" | "avatar" | "category" | "sort" | "isVisible" | "lastCheckedAt" | "isOnline" | "offlineSince"> {}
 
 class FriendLink
   extends Model<FriendLinkAttributes, FriendLinkCreationAttributes>
@@ -26,6 +30,10 @@ class FriendLink
   declare avatar: string;
   declare category: string;
   declare sort: number;
+  declare isVisible: boolean;
+  declare lastCheckedAt: Date | null;
+  declare isOnline: boolean | null;
+  declare offlineSince: Date | null;
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
 }
@@ -69,6 +77,23 @@ FriendLink.init(
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0,
+    },
+    isVisible: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    lastCheckedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    isOnline: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+    },
+    offlineSince: {
+      type: DataTypes.DATE,
+      allowNull: true,
     },
   },
   {

@@ -18,7 +18,7 @@ FLAG="$DIR/.dirty"
 LOCK="$DIR/.backup.lock"
 LOG="$DIR/backup.log"
 REMOTE="${KANLE_BACKUP_REMOTE:-quark:kanle-backup}"
-KEEP_DAYS="${KANLE_BACKUP_KEEP_DAYS:-7}"
+KEEP_DAYS="${KANLE_BACKUP_KEEP_DAYS:-3}"
 
 mkdir -p "$DIR/db" "$DIR/stage" "$DIR/manifest"
 exec 9>"$LOCK"
@@ -57,7 +57,7 @@ send_alert() {
   local now
   now="$(date +%s)"
   # 同一个故障 6 小时内只发一封，避免每分钟炸邮箱
-  [ $((now - last)) -lt 21600 ] && return 0
+  [ $((now - last)) -lt 1800 ] && return 0
 
   local msg
   msg="$(printf '%s' "$*" | tr '\n\r"' '   ' | cut -c1-1500)"
@@ -139,7 +139,7 @@ if [ -f "$FLAG" ]; then
   REASON="$(cat "$FLAG" 2>/dev/null | tr -d '\n' | cut -c1-300 || echo unknown)"
 fi
 
-cat > "$STAGE/manifest.json" <<EOF
+cat > "$STAGE/manifest-$STAMP.json" <<EOF
 {
   "createdAt": "$(date -Iseconds)",
   "reason": $(printf '%s' "$REASON" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' 2>/dev/null || echo '"unknown"'),
@@ -167,11 +167,12 @@ fi
 
 TARGET_FAILED=0
 TARGET_DONE=0
+FAILED_TARGETS=""
 run_target() {
   local label="$1"
   local root="$2"
   local state="$3"
-  local args="--root $root --db $DBSQL --manifest $STAGE/manifest.json"
+  local args="--root $root --db $DBSQL --manifest $STAGE/manifest-$STAMP.json --prune-days $KEEP_DAYS"
   if [ "$SYNC_MEDIA" = "1" ]; then
     args="$args --media $UPLOADS --media-remote $root/media/uploads --state $state"
     if [ "${KANLE_BACKUP_FORCE:-0}" = "1" ] || [ ! -f "$state" ]; then
@@ -185,6 +186,7 @@ run_target() {
     log "$label upload ok"
   else
     TARGET_FAILED=1
+    FAILED_TARGETS="$FAILED_TARGETS $label"
     log "ERROR: $label upload failed"
   fi
 }
@@ -202,7 +204,7 @@ if [ "$TARGET_DONE" -eq 0 ]; then
   fail "no backup target configured or all targets failed"
 fi
 if [ "$TARGET_FAILED" -ne 0 ]; then
-  fail "one or more cloud backup targets failed"
+  fail "以下网盘备份失败:${FAILED_TARGETS:- unknown}。请检查 OpenList 中对应网盘登录/Cookie。"
 fi
 
 # 4) 备份期间如果又有新变更，保留 dirty 等下一分钟；否则清除
@@ -213,5 +215,6 @@ fi
 rm -f "$DIR/.last-alert"
 rm -rf "$STAGE"
 find "$DIR/db" -type f -name '*.sql.gz' -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
+find "$DIR/manifest" -type f -name 'manifest-*.json' -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
 find "$DIR/stage" -mindepth 1 -maxdepth 1 -mtime +2 -exec rm -rf {} + 2>/dev/null || true
 log "backup finished $STAMP"
