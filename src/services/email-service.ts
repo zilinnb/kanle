@@ -141,7 +141,7 @@ interface CommentNotifyData {
 
 /** 创建 nodemailer transporter */
 async function createTransporter(): Promise<{
-  transporter: nodemailer.Transporter;
+  transporter: ReturnType<typeof nodemailer.createTransport>;
   from: string;
   to: string;
 } | null> {

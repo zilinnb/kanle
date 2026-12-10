@@ -7,6 +7,7 @@ import { Router, Request, Response } from "express";
 import axios from "axios";
 import * as cheerio from "cheerio";
 import { authenticate } from "../middleware/auth";
+import { safePublicHttpUrl } from "../utils/security";
 
 const router = Router();
 
@@ -113,16 +114,9 @@ router.get(
       return;
     }
 
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(url);
-    } catch {
-      res.status(400).json({ message: "无效的 URL" });
-      return;
-    }
-
-    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-      res.status(400).json({ message: "仅支持 http/https 协议" });
+    const parsedUrl = safePublicHttpUrl(url);
+    if (!parsedUrl) {
+      res.status(400).json({ message: "仅支持公网 http/https 地址" });
       return;
     }
 

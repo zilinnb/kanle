@@ -36,13 +36,16 @@ const mediaUpload = multer({
   storage: mediaStorage,
   limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    // 允许所有常见文件类型
-    const blocked = [
+    // SVG/HTML/JS 在浏览器同源打开时可能执行脚本，禁止上传
+    const blockedMimes = [
       "text/html",
       "application/javascript",
       "application/xhtml+xml",
+      "image/svg+xml",
     ];
-    if (blocked.includes(file.mimetype)) {
+    const blockedExts = [".svg", ".svgz", ".html", ".htm", ".xhtml", ".js", ".mjs"];
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if (blockedMimes.includes(file.mimetype) || blockedExts.includes(ext)) {
       cb(new Error("不支持此文件类型"));
       return;
     }

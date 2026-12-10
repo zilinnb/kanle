@@ -6,6 +6,7 @@ import { User, Like } from "../models";
 import { generateToken } from "../utils/jwt";
 import { getClientIp } from "../utils/ip";
 import { AuthRequest } from "../middleware/auth";
+import { authRateLimit } from "../middleware/auth-rate-limit";
 
 const router = Router();
 
@@ -118,6 +119,7 @@ function publicUser(user: User) {
 // POST /api/auth/register
 router.post(
   "/register",
+  authRateLimit,
   [
     body("email").isEmail().normalizeEmail(),
     body("password").isLength({ min: 6 }),
@@ -172,6 +174,7 @@ router.post(
 // POST /api/auth/login — 支持用户名或邮箱登录
 router.post(
   "/login",
+  authRateLimit,
   [body("account").trim().isLength({ min: 1 }), body("password").exists()],
   async (req: AuthRequest, res: Response) => {
     const errors = validationResult(req);

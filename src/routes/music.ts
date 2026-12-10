@@ -11,6 +11,7 @@ import { SiteSetting } from "../models";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { getSource, listSources, normalizePlatform } from "../music-sources";
 import { getMusicSourceLabel } from "../utils/music-source";
+import { safePublicHttpUrl } from "../utils/security";
 import type { MusicItem, MusicSource, Quality } from "../music-sources/types";
 
 const router = Router();
@@ -57,13 +58,7 @@ async function ensureSetting() {
 
 /** 简单 URL 安全校验：仅允许 http/https，禁止 file/ftp/internal metadata */
 function isSafeUrl(url: string): boolean {
-  if (!url) return false;
-  try {
-    const u = new URL(url);
-    return u.protocol === "http:" || u.protocol === "https:";
-  } catch {
-    return false;
-  }
+  return !!safePublicHttpUrl(url);
 }
 
 /**

@@ -1,23 +1,22 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "kanle backend - Express + Sequelize + MySQL",
+  "description": "",
   "main": "index.js",
   "scripts": {
     "dev": "nodemon src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "db:seed": "ts-node src/scripts/seed.ts",
-    "db:migrate": "ts-node src/scripts/migrate.ts",
     "db:reset-likes": "ts-node src/scripts/reset-likes.ts"
   },
   "keywords": [],
   "author": "",
-  "license": "MIT",
+  "license": "ISC",
   "type": "commonjs",
   "dependencies": {
     "@types/cookie-parser": "^1.4.10",
-    "axios": "^1.18.1",
+    "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
     "big-integer": "^1.6.52",
     "cheerio": "^1.2.0",
@@ -30,14 +29,14 @@
     "express-validator": "^7.3.2",
     "he": "^1.2.0",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.2.0",
+    "multer": "^2.5.0",
     "mysql2": "^3.22.5",
-    "nodemailer": "^9.0.3",
-    "qs": "^6.15.3",
+    "nodemailer": "^10.6.6",
+    "qs": "^6.17.2",
     "rss-parser": "^3.13.0",
     "sequelize": "^6.37.8",
     "slugify": "^1.6.9",
-    "uuid": "^14.0.1"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

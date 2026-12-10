@@ -73,12 +73,43 @@ app.use((req, res, next) => {
 });
 
 // 秀米/135/公众号富文本可能包含大量内联样式和图片，默认 100kb 会直接 413
+// 评论/登录接口在 JSON 解析前限制请求体，避免公开接口被超大 body 拖垮
+app.use((req, res, next) => {
+  const length = Number(req.headers["content-length"] || 0);
+  const isCommentPost =
+    req.method === "POST" && /^\/api\/posts\/[^/]+\/comments\/?$/.test(req.path);
+  const isAuthPost =
+    req.method === "POST" &&
+    (req.path === "/api/auth/login" || req.path === "/api/auth/register");
+  if ((isCommentPost && length > 200 * 1024) || (isAuthPost && length > 20 * 1024)) {
+    res.status(413).json({ message: "请求体过大" });
+    return;
+  }
+  next();
+});
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 app.use(cookieParser());
 app.use(visitorCookieMiddleware);
 // 任何写接口成功后标记一次备份 dirty；由服务器定时任务合并上传
 app.use("/api", backupDirtyMiddleware);
+app.use("/uploads", (req, res, next) => {
+  // SVG/HTML 同源打开可执行脚本，上传目录禁止直接渲染这类文件
+  if (/\.(?:svg|svgz|html?|xhtml|xht|js|mjs|xml)$/i.test(req.path)) {
+    res.status(404).json({ message: "文件类型不允许直接访问" });
+    return;
+  }
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
 app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
 
 // Health check

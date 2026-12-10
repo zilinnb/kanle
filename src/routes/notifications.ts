@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
-import jwt from "jsonwebtoken";
+import { verifyToken } from "../utils/jwt";
+import { verifyNotificationEmail } from "../utils/security";
 import { Post, Comment, Like, User } from "../models";
 
 const router = Router();
@@ -79,8 +80,7 @@ router.get("/", async (req: Request, res: Response) => {
     const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
 
     if (token) {
-      const secret = process.env.JWT_SECRET || "kanle-secret";
-      const decoded = jwt.verify(token, secret) as { id: string };
+      const decoded = verifyToken(token);
       const adminId = decoded.id;
       const adminUser = await User.findByPk(adminId, { attributes: ["nickname", "cover"] });
       const adminNickname = adminUser?.nickname || "";
@@ -189,8 +189,9 @@ router.get("/", async (req: Request, res: Response) => {
 
     // 访客分支：只返回回复给该邮箱的评论
     const email = normalizeEmail(req.query.email as string);
-    if (!email) {
-      res.status(401).json({ message: "缺少认证信息或邮箱参数" });
+    const noticeToken = String(req.query.token || "");
+    if (!email || !verifyNotificationEmail(email, noticeToken)) {
+      res.status(401).json({ message: "缺少或无效的通知访问令牌" });
       return;
     }
 

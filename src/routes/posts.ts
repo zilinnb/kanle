@@ -13,6 +13,7 @@ import { blacklistService } from "../services/blacklist-service";
 import { sendCommentNotification } from "../services/email-service";
 import { parseVideoFromUrl, ParseError } from "./video-parse";
 import { getMusicSourceLabel } from "../utils/music-source";
+import { normalizeWebsiteUrl, signNotificationEmail } from "../utils/security";
 import { summarizeArticle, logAiRecord } from "../services/ai-service";
 import { createCommentChallenge, verifyCommentGuard } from "../services/comment-guard";
 
@@ -834,11 +835,21 @@ router.post(
   authenticateOptional,
   [
     param("id").isUUID(),
-    body("content").trim().isLength({ min: 1 }),
+    body("content").trim().isLength({ min: 1, max: 5000 }),
     body("authorName").trim().isLength({ min: 1, max: 100 }),
     body("email").trim().isEmail().normalizeEmail(),
-    body("website").optional().trim().isLength({ max: 255 }),
-    body("replyTo").optional().trim(),
+    body("website")
+      .optional({ checkFalsy: true })
+      .trim()
+      .isLength({ max: 255 })
+      .custom((value: string) => {
+        if (!value) return true;
+        if (!normalizeWebsiteUrl(value)) {
+          throw new Error("网站地址仅支持 http/https 公网地址");
+        }
+        return true;
+      }),
+    body("replyTo").optional().trim().isLength({ max: 100 }),
     body("replyToEmail").optional().trim().isEmail().normalizeEmail(),
     body("replyToId").optional({ checkFalsy: true }).isUUID(),
   ],
@@ -860,6 +871,7 @@ router.post(
     const ip = getClientIp(req);
     const email: string = req.body.email;
     const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedWebsite = normalizeWebsiteUrl(req.body.website) || null;
 
     // 管理员邮箱不允许访客冒用；只有本人登录后才能用该邮箱评论
     const authenticatedEmail = String(req.user?.email || "").trim().toLowerCase();
@@ -927,7 +939,7 @@ router.post(
           id: fakeId,
           author: req.body.authorName,
           email,
-          website: req.body.website || null,
+          website: normalizedWebsite,
           replyTo: req.body.replyTo || null,
           replyToEmail: req.body.replyToEmail || null,
           replyToId: req.body.replyToId || null,
@@ -937,6 +949,7 @@ router.post(
           meLiked: false,
           isAuthor: false,
           region: commentRegion || "",
+          notifyToken: signNotificationEmail(email),
         });
         return;
       }
@@ -1093,7 +1106,7 @@ router.post(
       postId: post.id,
       authorName: req.body.authorName,
       email,
-      website: req.body.website || null,
+      website: normalizedWebsite || undefined,
       replyTo: req.body.replyTo || null,
       replyToEmail: req.body.replyToEmail || null,
       replyToId: req.body.replyToId || null,
@@ -1133,6 +1146,7 @@ router.post(
       meLiked: false,
       isAuthor,
       region: comment.region || "",
+      notifyToken: signNotificationEmail(comment.email),
     });
 
     // 多级回复：向上收集整条对话链（根评论 → 直接父评论），
@@ -1445,12 +1459,20 @@ router.post(
 //   3. 已有 email 维度的：直接改 name（跨设备同步）
 //   4. 无 email：只更新对应维度的 name
 // 冲突处理：同 post 已存在 email 维度点赞 → 把旧 visitorId/IP 维度记录软删为 unlike
-router.put("/likes/update-name", async (req: AuthRequest, res: Response) => {
+router.put(
+  "/likes/update-name",
+  authenticateOptional,
+  async (req: AuthRequest, res: Response) => {
   const { email, newName } = req.body;
-  if (!newName || typeof newName !== "string") {
-    res.status(400).json({ message: "缺少 newName 参数" });
+  if (!newName || typeof newName !== "string" || newName.trim().length < 1 || newName.trim().length > 100) {
+    res.status(400).json({ message: "昵称长度需为 1-100 个字符" });
     return;
   }
+  if (!req.user && !req.visitorId) {
+    res.status(403).json({ message: "无权修改昵称" });
+    return;
+  }
+  const isAdmin = req.user?.role === "admin";
 
   const normalizedEmail = email ? String(email).trim().toLowerCase() : "";
   const ip = getClientIp(req);
@@ -1493,7 +1515,7 @@ router.put("/likes/update-name", async (req: AuthRequest, res: Response) => {
     }
 
     // 2) IP 维度 → email 升级（未带 cookie 的访客填邮箱）
-    if (ip) {
+    if (ip && isAdmin) {
       const ipLikes = await Like.findAll({
         where: { ip, email: null, visitorId: null, userId: null },
       });
@@ -1545,7 +1567,7 @@ router.put("/likes/update-name", async (req: AuthRequest, res: Response) => {
         updated++;
       }
     }
-  } else if (ip) {
+  } else if (ip && isAdmin) {
     // 4b) 无 email、无 cookie：只更新 IP 维度匿名点赞的 name
     const ipLikes = await Like.findAll({
       where: { ip, email: null, visitorId: null, userId: null, status: "like" },
