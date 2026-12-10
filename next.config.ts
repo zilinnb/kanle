@@ -4,8 +4,12 @@ const rawBackendUrl = process.env.BACKEND_URL || "";
 const BACKEND_URL =
   process.env.VERCEL &&
   (!rawBackendUrl || rawBackendUrl.includes("127.0.0.1") || rawBackendUrl.includes("localhost"))
-    ? "https://admin.kanle.net"
+    ? "https://api.kanle.net"
     : rawBackendUrl || "http://localhost:4000";
+
+const MEDIA_ORIGIN = (
+  process.env.NEXT_PUBLIC_MEDIA_ORIGIN || BACKEND_URL
+).replace(/\/$/, "");
 
 const isEsaBuild = process.env.ESA_BUILD === "1";
 const isVercelBuild = process.env.VERCEL === "1";
@@ -43,7 +47,11 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "admin.kanle.net",
+        hostname: "api.kanle.net",
+      },
+      {
+        protocol: "https",
+        hostname: "img.kanle.net",
       },
       {
         protocol: "https",
@@ -111,7 +119,7 @@ const nextConfig: NextConfig = {
         },
         {
           source: "/uploads/:path*",
-          destination: `${BACKEND_URL}/uploads/:path*`,
+          destination: `${MEDIA_ORIGIN}/uploads/:path*`,
         },
       ],
     };

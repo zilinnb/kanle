@@ -9,10 +9,14 @@ import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds 
  * 让 /uploads/... 始终指向真实后端，而不是前端域名。
  */
 const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "");
+const MEDIA_ORIGIN = (process.env.NEXT_PUBLIC_MEDIA_ORIGIN || BACKEND_ORIGIN).replace(/\/$/, "");
 
 function withBackendOrigin(url: string): string {
   if (!url) return url;
-  if (BACKEND_ORIGIN && (url.startsWith("/uploads/") || url.startsWith("/api/"))) {
+  if (MEDIA_ORIGIN && url.startsWith("/uploads/")) {
+    return `${MEDIA_ORIGIN}${url}`;
+  }
+  if (BACKEND_ORIGIN && url.startsWith("/api/")) {
     return `${BACKEND_ORIGIN}${url}`;
   }
   return url;

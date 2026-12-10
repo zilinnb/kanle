@@ -17,7 +17,7 @@ export function getApiUrl() {
     (window.location.hostname === "kanle.net" ||
       window.location.hostname.endsWith(".kanle.net"))
   ) {
-    return "https://admin.kanle.net/api";
+    return "https://api.kanle.net/api";
   }
   return PUBLIC_API_URL;
 }

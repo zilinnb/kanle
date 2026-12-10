@@ -8,11 +8,15 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "";
 const IS_LOCAL_BASE = BASE_URL.startsWith("http://localhost") || BASE_URL.startsWith("http://127.0.0.1");
 /** 前后端分离部署时的真实后端域名（例如 https://kanle.net） */
 const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || "").replace(/\/$/, "");
+const MEDIA_ORIGIN = (process.env.NEXT_PUBLIC_MEDIA_ORIGIN || BACKEND_ORIGIN).replace(/\/$/, "");
 
 export function toAbsoluteUrl(url: string) {
   if (!url || typeof url !== "string") return "";
   if (url.startsWith("http")) return url;
-  if (BACKEND_ORIGIN && (url.startsWith("/uploads/") || url.startsWith("/api/"))) {
+  if (MEDIA_ORIGIN && url.startsWith("/uploads/")) {
+    return `${MEDIA_ORIGIN}${url}`;
+  }
+  if (BACKEND_ORIGIN && url.startsWith("/api/")) {
     return `${BACKEND_ORIGIN}${url}`;
   }
   // Keep relative paths as-is — Next.js rewrites proxy /uploads and /api to backend.
@@ -52,6 +56,12 @@ function toFullAbsoluteUrl(url: string): string {
   if (!url || typeof url !== "string") return "";
   if (url.startsWith("http")) return url;
   if (url.startsWith("data:")) return url;
+  if (MEDIA_ORIGIN && url.startsWith("/uploads/")) {
+    return `${MEDIA_ORIGIN}${url}`;
+  }
+  if (BACKEND_ORIGIN && url.startsWith("/api/")) {
+    return `${BACKEND_ORIGIN}${url}`;
+  }
   // When BASE_URL is a local dev server, use SITE_URL (public domain) for CDN proxy
   if (!IS_LOCAL_BASE && BASE_URL) return `${BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
   if (SITE_URL) {
