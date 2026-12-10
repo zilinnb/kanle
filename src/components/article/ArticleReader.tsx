@@ -11,6 +11,7 @@ import { useEditPost } from "@/lib/edit-post-store";
 import { useSiteSettings } from "@/lib/site-settings-store";
 import ArticleCommentSection from "@/components/article/ArticleCommentSection";
 import ArticleEmbedContent from "@/components/article/ArticleEmbedContent";
+import ArticleAppreciation from "@/components/article/ArticleAppreciation";
 import MusicEmbedCard from "@/components/article/MusicEmbedCard";
 import VideoPlayer from "@/components/VideoPlayer";
 import { getApiUrl } from "@/lib/api-fetch";
@@ -186,6 +187,9 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
 
   const authorName = post.author.nickname || "博主";
   const siteName = useSiteSettings((s) => s.siteName);
+  const appreciationGlobalEnabled = useSiteSettings((s) => s.appreciationEnabled);
+  const appreciationQr = useSiteSettings((s) => s.appreciationQr);
+  const appreciationText = useSiteSettings((s) => s.appreciationText);
   const articleTypeLabel = ARTICLE_TYPE_LABEL[post.articleType || "original"];
   const authorAvatar = resolveAvatar(post.author.avatar, post.author.email || "", 80);
 
@@ -210,7 +214,7 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
         <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-400">
           {articleTypeLabel}
         </span>
-        <span>
+        <span suppressHydrationWarning>
           {authorName}{" "}
           <Link href="/" className="text-wechat-link hover:underline">
             {siteName}
@@ -249,6 +253,13 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
       {post.music && <MusicEmbedCard music={post.music} postId={post.id} />}
       {post.video && <VideoPlayer video={post.video} postId={post.id} />}
 
+      {/* 喜欢作者 — 公众号文章底部赞赏入口 */}
+      {appreciationGlobalEnabled &&
+        post.appreciationEnabled !== false &&
+        appreciationQr && (
+          <ArticleAppreciation qr={appreciationQr} text={appreciationText} />
+        )}
+
       {/* 阅读量 + 点赞数 — 左右分布 */}
       <div className="mt-4 flex items-center justify-between text-[12px] text-wechat-time md:text-[13px]">
         <span>阅读 {viewCount}</span>
@@ -265,7 +276,7 @@ export default function ArticleReader({ post }: ArticleReaderProps) {
 
       {/* 底部固定栏 — portal 到 body，避免被 scroll-root 的 mask/overflow 裁切 */}
       {barMounted && createPortal(
-        <div className="fixed bottom-0 left-0 right-0 z-30 bg-wechat-white pb-[env(safe-area-inset-bottom)] md:left-[calc(50%-300px)] md:right-auto md:w-[600px] md:rounded-b-2xl md:pb-0">
+        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-black/5 bg-wechat-white pb-[env(safe-area-inset-bottom)] md:left-[calc(50%-300px)] md:right-auto md:w-[600px] md:rounded-b-2xl md:pb-0 dark:border-white/10 dark:bg-[#232328]">
         <div className="flex items-center justify-between px-4 py-2 md:py-3">
           {/* 左：头像 + 昵称（移动端也显示） */}
           <div className="flex min-w-0 items-center gap-2">

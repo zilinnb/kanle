@@ -1,5 +1,7 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -30,6 +32,7 @@ import {
   Sparkles,
   Palette,
   Video,
+  Coffee,
 } from "lucide-react";
 import { uploadImage, cdnUrl } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
@@ -41,11 +44,34 @@ import AmapConfigSection from "./AmapConfigSection";
 import SeasonBackgroundEditor from "./SeasonBackgroundEditor";
 import { emptySeasonBackgrounds, parseSeasonBackgrounds, type SeasonBackgrounds } from "@/lib/season-backgrounds";
 
+const SETTINGS_GROUPS = [
+  {
+    group: "基础",
+    items: ["基本信息", "SEO 优化", "站点图片", "备案与合规"],
+  },
+  {
+    group: "外观与内容",
+    items: ["字体设置", "图片 CDN 加速", "视频播放代理", "动态展示", "夜间模式", "文章赞赏", "侧栏样式", "四季背景", "广告设置"],
+  },
+  {
+    group: "互动与动画",
+    items: ["评论审核", "开屏动画"],
+  },
+  {
+    group: "订阅与互动",
+    items: ["RSS 订阅", "网站统计", "社交链接"],
+  },
+  {
+    group: "AI 与集成",
+    items: ["AI 写作与绘图", "AI 操作记录", "邮件通知", "地图位置配置"],
+  },
+];
 interface SiteSettings {
   siteName: string;
   description: string;
   keywords: string;
   domain: string;
+  avatarProvider: "auto" | "weavatar" | "cravatar";
   beian: string;
   beianUrl: string;
   faviconUrl: string;
@@ -83,6 +109,11 @@ interface SiteSettings {
   aiImageModel: string;
   aiImageSize: string;
   aiSummaryEnabled: boolean;
+  appreciationEnabled: boolean;
+  appreciationQr: string;
+  appreciationText: string;
+  commentModerationEnabled: boolean;
+  introAnimationMode: "ai" | "blur" | "off";
   seasonBackgrounds: SeasonBackgrounds;
 }
 
@@ -91,6 +122,7 @@ const DEFAULTS: SiteSettings = {
   description: "一个像微信朋友圈一样的个人博客",
   keywords: "",
   domain: "",
+  avatarProvider: "auto",
   beian: "",
   beianUrl: "",
   faviconUrl: "",
@@ -128,6 +160,11 @@ const DEFAULTS: SiteSettings = {
   aiImageModel: "gpt-image-1",
   aiImageSize: "1024x1024",
   aiSummaryEnabled: true,
+  appreciationEnabled: false,
+  appreciationQr: "",
+  appreciationText: "请我喝杯咖啡吧",
+  commentModerationEnabled: false,
+  introAnimationMode: "ai",
   seasonBackgrounds: emptySeasonBackgrounds(),
 };
 
@@ -492,6 +529,16 @@ export default function AdminSettings() {
   const [aiRecords, setAiRecords] = useState<AiRecordItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [activeSetting, setActiveSetting] = useState(SETTINGS_GROUPS[0].items[0]);
+
+  const scrollToSetting = (heading: string) => {
+    const headings = Array.from(document.querySelectorAll("h3"));
+    const target = headings.find((el) => (el.textContent || "").trim() === heading);
+    if (!target) return;
+    setActiveSetting(heading);
+    (target as HTMLElement).style.scrollMarginTop = "84px";
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const token = getToken();
 
@@ -520,7 +567,60 @@ export default function AdminSettings() {
       .catch(() => {});
   }, [token]);
 
+  useEffect(() => {
+    if (loading) return;
+    const labels = new Set(SETTINGS_GROUPS.flatMap((group) => group.items));
+    const headings = Array.from(document.querySelectorAll("h3")).filter((el) =>
+      labels.has((el.textContent || "").trim())
+    );
+    if (headings.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (visible) {
+          const text = (visible.target.textContent || "").trim();
+          if (labels.has(text)) setActiveSetting(text);
+        }
+      },
+      { rootMargin: "-96px 0px -66% 0px", threshold: [0, 1] }
+    );
+    headings.forEach((heading) => observer.observe(heading));
+    return () => observer.disconnect();
+  }, [loading]);
+
   const refreshSettings = useSiteSettings((s) => s.refreshSettings);
+
+  // 评论审核 / 开屏动画：改完立即保存，避免用户以为切换就生效却没点底部保存
+  const autoSaveSetting = async (patch: Partial<SiteSettings>) => {
+    if (!token) return;
+    if (patch.introAnimationMode && typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("kanle-intro-mode-preview", patch.introAnimationMode);
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      const res = await apiFetch("/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+        refreshSettings();
+      } else {
+        const data = await res.json().catch(() => ({ message: "保存失败" }));
+        alert(data.message || "保存失败");
+      }
+    } catch {
+      alert("保存失败，请检查网络后重试");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -549,11 +649,7 @@ export default function AdminSettings() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   return (
@@ -565,6 +661,41 @@ export default function AdminSettings() {
         </p>
       </div>
 
+      <div className="lg:flex lg:items-start lg:gap-6">
+        <aside className="mb-4 lg:sticky lg:top-16 lg:mb-0 lg:w-44 lg:shrink-0">
+          <div className="rounded-2xl border border-adm-border bg-adm-card p-2 shadow-sm">
+            <div className="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-adm-text-tertiary">
+              设置导航
+            </div>
+            <div className="max-h-[65vh] overflow-y-auto">
+              {SETTINGS_GROUPS.map((group) => (
+                <div key={group.group} className="mb-2">
+                  <div className="px-2 py-1 text-[11px] font-medium text-adm-text-tertiary">
+                    {group.group}
+                  </div>
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => scrollToSetting(item)}
+                        className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                          activeSetting === item
+                            ? "bg-adm-input font-medium text-adm-text"
+                            : "text-adm-text-secondary hover:bg-adm-card-hover hover:text-adm-text"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+
+        <div className="min-w-0 flex-1 space-y-4">
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl border border-adm-border bg-adm-card p-5 shadow-sm"
@@ -614,6 +745,30 @@ export default function AdminSettings() {
           </div>
           <p className="mt-1.5 text-xs text-adm-text-tertiary">
             用于生成绝对 URL、Open Graph 链接和友链引用
+          </p>
+        </div>
+
+        {/* Avatar provider */}
+        <div className="mb-5">
+          <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
+            头像服务
+          </label>
+          <select
+            value={form.avatarProvider}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                avatarProvider: e.target.value as SiteSettings["avatarProvider"],
+              })
+            }
+            className="w-full rounded-xl border border-adm-border bg-adm-input px-3 py-2.5 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+          >
+            <option value="auto">自动：WeAvatar 优先，失败切换 Cravatar</option>
+            <option value="weavatar">WeAvatar</option>
+            <option value="cravatar">Cravatar</option>
+          </select>
+          <p className="mt-1.5 text-xs text-adm-text-tertiary">
+            默认头像始终使用本站上传的图片；自动模式优先 WeAvatar，服务不可用时切换 Cravatar。
           </p>
         </div>
 
@@ -821,7 +976,7 @@ export default function AdminSettings() {
                 value={form.videoProxyUrl}
                 onChange={(e) => setForm({ ...form, videoProxyUrl: e.target.value })}
                 className="w-full rounded-xl border border-adm-border bg-adm-input py-2.5 pl-10 pr-3 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
-                placeholder="https://apii.xianyuw.cn/api/v1/video-proxy?url="
+                placeholder="https://your-proxy.example.com/?url="
               />
             </div>
           )}
@@ -829,7 +984,7 @@ export default function AdminSettings() {
           <p className="mt-1.5 text-xs leading-5 text-adm-text-tertiary">
             直链：浏览器直接播放抖音/快手 CDN。
             <br />
-            本站代理：走 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">admin.kanle.net/api/video/proxy?url=</code>。
+            本站代理：由本站后端统一转发视频，适合直链被平台拦截时使用。
             <br />
             第三方代理：填写接口地址，支持以 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">?url=</code> 或 <code className="rounded bg-adm-input px-1 py-0.5 text-[11px]">{`{url}`}</code> 结尾。
           </p>
@@ -919,6 +1074,58 @@ export default function AdminSettings() {
           </div>
         </div>
 
+        {/* Article appreciation */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Coffee className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">文章赞赏</h3>
+        </div>
+
+        <div className="mb-4 flex items-start gap-3">
+          <input
+            type="checkbox"
+            id="appreciationEnabled"
+            checked={form.appreciationEnabled}
+            onChange={(e) => setForm({ ...form, appreciationEnabled: e.target.checked })}
+            className="mt-0.5 h-4 w-4 rounded border-adm-border text-adm-primary focus:ring-adm-primary"
+          />
+          <div>
+            <label htmlFor="appreciationEnabled" className="text-sm text-adm-text">
+              开启“喜欢作者”
+            </label>
+            <p className="mt-1.5 text-xs text-adm-text-tertiary">
+              开启后文章底部会显示赞赏按钮；还需要上传收款码，文章编辑页才会出现单篇开启选项。
+            </p>
+          </div>
+        </div>
+
+        {form.appreciationEnabled && (
+          <div className="mb-6 space-y-4 rounded-xl border border-adm-border bg-adm-input/40 p-4">
+            <ImageField
+              label="微信/支付宝收款码"
+              url={form.appreciationQr}
+              onChange={(appreciationQr) => setForm({ ...form, appreciationQr })}
+              token={token || ""}
+              previewClass="h-24 w-24 rounded-lg"
+            />
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
+                赞赏按钮下方文案
+              </label>
+              <input
+                type="text"
+                value={form.appreciationText}
+                onChange={(e) => setForm({ ...form, appreciationText: e.target.value })}
+                maxLength={200}
+                placeholder="请我喝杯咖啡吧"
+                className="w-full rounded-xl border border-adm-border bg-adm-input px-3 py-2.5 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+              />
+              <p className="mt-1.5 text-xs text-adm-text-tertiary">
+                显示在按钮下方，默认“请我喝杯咖啡吧”。
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Sidebar style section */}
         <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
           <PanelLeft className="h-4 w-4 text-adm-text-tertiary" />
@@ -973,6 +1180,61 @@ export default function AdminSettings() {
           </label>
           <p className="text-xs text-adm-text-tertiary">
             开启后广告会出现在归档页时间线中（第 5 条动态之后）
+          </p>
+        </div>
+
+        {/* 评论审核 */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Shield className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">评论审核</h3>
+        </div>
+
+        <div className="mb-6 flex items-start gap-3">
+          <input
+            type="checkbox"
+            id="commentModerationEnabled"
+            checked={form.commentModerationEnabled}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setForm({ ...form, commentModerationEnabled: checked });
+              void autoSaveSetting({ commentModerationEnabled: checked });
+            }}
+            className="mt-0.5 h-4 w-4 rounded border-adm-border text-adm-primary focus:ring-adm-primary"
+          />
+          <div>
+            <label htmlFor="commentModerationEnabled" className="text-sm text-adm-text">
+              开启评论审核
+            </label>
+            <p className="mt-1 text-xs text-adm-text-tertiary">
+              开启后新评论会进入待审核状态，并发送邮件提醒；管理员在前台回复、点赞或点击通过后才会公开。
+            </p>
+          </div>
+        </div>
+
+        {/* 开屏动画 */}
+        <div className="mb-6 mt-8 flex items-center gap-2 border-b border-adm-border pb-3">
+          <Sparkles className="h-4 w-4 text-adm-text-tertiary" />
+          <h3 className="text-sm font-semibold text-adm-text">开屏动画</h3>
+        </div>
+        <div className="mb-6">
+          <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
+            开屏动效
+          </label>
+          <select
+            value={form.introAnimationMode}
+            onChange={(e) => {
+              const mode = e.target.value as SiteSettings["introAnimationMode"];
+              setForm({ ...form, introAnimationMode: mode });
+              void autoSaveSetting({ introAnimationMode: mode });
+            }}
+            className="w-full max-w-xs rounded-xl border border-adm-border bg-adm-input px-3 py-2.5 text-sm text-adm-text focus:border-adm-text-secondary focus:outline-none"
+          >
+            <option value="ai">AI 对话动画</option>
+            <option value="blur">从模糊变清晰</option>
+            <option value="off">关闭开屏动画</option>
+          </select>
+          <p className="mt-1.5 text-xs text-adm-text-tertiary">
+            选择后自动保存；刷新页面即可在当前浏览器预览。其他访客约 1 分钟内生效。
           </p>
         </div>
 
@@ -1307,6 +1569,8 @@ export default function AdminSettings() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <EmailConfigSection />
         <AmapConfigSection />
+      </div>
+        </div>
       </div>
     </div>
   );

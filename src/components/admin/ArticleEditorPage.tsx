@@ -2,12 +2,13 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, X, Image as ImageIcon, MapPin, Heart, MessageSquare, Pin, Link2, FolderOpen, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Loader2, X, Image as ImageIcon, MapPin, Heart, MessageSquare, Pin, Link2, FolderOpen, Sparkles, Coffee, LayoutList } from "lucide-react";
 import ArticleEditor, { buildMusicEmbedHtml, buildLinkCardHtml, buildVideoEmbedHtml } from "@/components/ArticleEditor";
 import MediaPicker from "@/components/MediaPicker";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import { uploadImage, toAbsoluteUrl } from "@/lib/upload";
 import { wgs84ToGcj02 } from "@/lib/coord-transform";
+import { useSiteSettings } from "@/lib/site-settings-store";
 import type { PostMusic, PostVideo, LinkCard } from "@/lib/mock-data";
 
 interface ArticleEditorPageProps {
@@ -59,12 +60,19 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
   const [repostUrl, setRepostUrl] = useState("");
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState<null | "published" | "draft">(null);
+  const [exitOpen, setExitOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<null | "published" | "draft">(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [region, setRegion] = useState("");
   const [locating, setLocating] = useState(false);
   const [likesDisabled, setLikesDisabled] = useState(false);
   const [commentsDisabled, setCommentsDisabled] = useState(false);
+  const [appreciationEnabled, setAppreciationEnabled] = useState(true);
+  const [showInFeed, setShowInFeed] = useState(true);
   const [pinned, setPinned] = useState(false);
+  const appreciationGlobalEnabled = useSiteSettings((s) => s.appreciationEnabled);
+  const appreciationQr = useSiteSettings((s) => s.appreciationQr);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState<AiAction | null>(null);
   const [aiResult, setAiResult] = useState<AiResult | null>(null);
@@ -112,6 +120,8 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         setRegion(data.region || "");
         setLikesDisabled(!!data.likesDisabled);
         setCommentsDisabled(!!data.commentsDisabled);
+        setAppreciationEnabled(data.appreciationEnabled !== false);
+        setShowInFeed(data.showInFeed !== false);
         setPinned(!!data.pinned);
         initialSnapshotRef.current = { title: data.title || "", content: mergedContent };
       } catch (err) {
@@ -402,6 +412,15 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
   }, [title, content]);
 
 
+  const leaveToArticles = useCallback(() => {
+    if (leaving) return;
+    setLeaving(true);
+    window.setTimeout(() => {
+      router.push("/admin/articles");
+      router.refresh();
+    }, 280);
+  }, [leaving, router]);
+
   const handleSave = useCallback(async (status: "published" | "draft" = "published") => {
     if (status === "published") {
       if (!title.trim()) {
@@ -438,6 +457,8 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         region: region || undefined,
         likesDisabled,
         commentsDisabled,
+        appreciationEnabled,
+        showInFeed,
         pinned,
         status,
       };
@@ -470,14 +491,18 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
       }
 
       savedDraftRef.current = true;
-      router.push("/admin/articles");
-      router.refresh();
+      setSaveNotice(status);
+      setLeaving(true);
+      window.setTimeout(() => {
+        router.push("/admin/articles");
+        router.refresh();
+      }, 420);
     } catch (err) {
       alert(err instanceof Error ? err.message : "操作失败");
     } finally {
       setSaving(null);
     }
-  }, [title, content, aiSummary, cover, articleType, repostUrl, region, likesDisabled, commentsDisabled, pinned, isEdit, articleId, router]);
+  }, [title, content, aiSummary, cover, articleType, repostUrl, region, likesDisabled, commentsDisabled, appreciationEnabled, showInFeed, pinned, isEdit, articleId, router]);
 
   // 判断是否有未保存改动
   // - 新建模式：标题或正文任一非空即视为有内容
@@ -494,21 +519,14 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
   // 草稿提交状态记录：避免保存后触发 beforeunload 提示
   const savedDraftRef = useRef(false);
 
-  // 返回按钮：若有未保存内容，提醒是否保存为草稿
+  // 返回按钮：无改动直接淡出离开；有未保存内容时用自定义弹窗确认
   const handleBack = useCallback(() => {
-    if (savedDraftRef.current) {
-      router.push("/admin/articles");
+    if (savedDraftRef.current || !hasUnsavedContent()) {
+      leaveToArticles();
       return;
     }
-    if (hasUnsavedContent()) {
-      const ok = window.confirm("你有未保存的内容，是否保存为草稿？\n\n点击「确定」保存为草稿（仅后端可见，不会在首页显示）；\n点击「取消」放弃当前内容并离开。");
-      if (ok) {
-        handleSave("draft");
-        return;
-      }
-    }
-    router.push("/admin/articles");
-  }, [hasUnsavedContent, handleSave, router]);
+    setExitOpen(true);
+  }, [hasUnsavedContent, leaveToArticles]);
 
   // 浏览器关闭/刷新时提醒（仅当有未保存内容时）
   useEffect(() => {
@@ -532,13 +550,18 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
   }
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-4 lg:flex lg:h-[calc(100dvh-100px)] lg:flex-col lg:overflow-hidden lg:py-0">
+    <>
+      <div
+        className={`mx-auto max-w-[1400px] px-4 py-4 transition-all duration-300 ease-out lg:flex lg:h-[calc(100dvh-100px)] lg:flex-col lg:overflow-hidden lg:py-0 ${
+          leaving ? "pointer-events-none -translate-y-1 opacity-0" : "opacity-100"
+        }`}
+      >
       {/* 顶部一行：返回 + 标题 + 草稿 + 发布按钮 — 移动端吸顶，桌面端固定不滚动 */}
       <div className="sticky top-14 z-20 -mx-4 mb-3 flex items-center gap-2 bg-adm-bg px-4 py-2 lg:static lg:z-auto lg:mb-0 lg:shrink-0 lg:border-b lg:border-adm-border lg:py-2.5">
         <button
           type="button"
           onClick={handleBack}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-adm-text-secondary transition-colors hover:bg-adm-card-hover"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-adm-text-secondary transition-all hover:bg-adm-card-hover active:scale-95"
           aria-label="返回"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -554,8 +577,8 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         <button
           type="button"
           onClick={() => handleSave("draft")}
-          disabled={saving !== null}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-adm-border bg-adm-card px-4 py-2.5 text-sm font-medium text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#1e1e22]"
+          disabled={saving !== null || leaving}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-adm-border bg-adm-card px-4 py-2.5 text-sm font-medium text-adm-text-secondary transition-all hover:bg-adm-card-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#1e1e22]"
         >
           {saving === "draft" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           保存草稿
@@ -563,8 +586,8 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
         <button
           type="button"
           onClick={() => handleSave("published")}
-          disabled={saving !== null || !title.trim()}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 dark:disabled:bg-white/10 dark:disabled:text-gray-600"
+          disabled={saving !== null || leaving || !title.trim()}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white transition-all hover:bg-gray-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 dark:disabled:bg-white/10 dark:disabled:text-gray-600"
         >
           {saving === "published" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {isEdit ? "保存" : "发布"}
@@ -901,6 +924,20 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
                   checked={!commentsDisabled}
                   onChange={(v) => setCommentsDisabled(!v)}
                 />
+                {appreciationGlobalEnabled && (
+                  <ToggleRow
+                    icon={<Coffee className="h-4 w-4" />}
+                    label={appreciationQr ? "开启赞赏" : "开启赞赏（请先在后台上传收款码）"}
+                    checked={appreciationEnabled}
+                    onChange={setAppreciationEnabled}
+                  />
+                )}
+                <ToggleRow
+                  icon={<LayoutList className="h-4 w-4" />}
+                  label="显示在首页动态（归档始终显示）"
+                  checked={showInFeed}
+                  onChange={setShowInFeed}
+                />
                 <ToggleRow
                   icon={<Pin className="h-4 w-4 rotate-45" />}
                   label="置顶文章"
@@ -993,7 +1030,76 @@ export default function ArticleEditorPage({ articleId }: ArticleEditorPageProps)
             </div>
           </div>
         </div>
-      )}    </div>
+      )}
+      </div>
+
+      {leaving && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-adm-bg/65 p-4 backdrop-blur-[2px] animate-emoji-fade-in">
+          <div className="animate-pop-in flex items-center gap-3 rounded-2xl border border-adm-border bg-adm-card px-5 py-4 shadow-2xl">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+              <Check className="h-5 w-5" strokeWidth={2.5} />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-adm-text">
+                {saveNotice === "draft"
+                  ? "草稿已保存"
+                  : saveNotice === "published"
+                  ? "发布成功"
+                  : "正在离开编辑器"}
+              </p>
+              <p className="mt-0.5 text-xs text-adm-text-tertiary">正在返回文章列表…</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {exitOpen && (
+        <div
+          className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px] animate-emoji-fade-in"
+          onClick={() => setExitOpen(false)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-sm rounded-2xl border border-adm-border bg-adm-card p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-semibold text-adm-text">有未保存的修改</h3>
+            <p className="mt-2 text-sm leading-6 text-adm-text-secondary">
+              离开前要把当前内容保存为草稿吗？保存后仅后端可见，不会在首页显示。
+            </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setExitOpen(false)}
+                className="rounded-lg border border-adm-border px-3.5 py-2 text-sm text-adm-text-secondary transition-colors hover:bg-adm-card-hover"
+              >
+                继续编辑
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitOpen(false);
+                  savedDraftRef.current = true;
+                  leaveToArticles();
+                }}
+                className="rounded-lg border border-red-200 px-3.5 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+              >
+                直接离开
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitOpen(false);
+                  handleSave("draft");
+                }}
+                className="rounded-lg bg-adm-primary px-3.5 py-2 text-sm font-medium text-adm-primary-text transition-opacity hover:opacity-90"
+              >
+                保存草稿
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

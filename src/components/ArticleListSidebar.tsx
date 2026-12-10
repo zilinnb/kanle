@@ -183,7 +183,7 @@ export default function ArticleListSidebar() {
     <div
       ref={dockRef}
       data-dock-root
-      className={`hidden xl:flex xl:fixed xl:z-30 xl:flex-row-reverse xl:items-center xl:gap-3 transition-opacity duration-300 ${activeDock === "all" ? "xl:right-[calc(50%+308px)] xl:top-3 xl:translate-y-0" : "xl:right-[calc(50%+314px)] xl:top-[35%] xl:-translate-y-1/2"} ${dockRevealed ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      className={`dock-beads hidden xl:flex xl:fixed xl:z-30 xl:flex-row-reverse xl:items-center xl:gap-3 ${activeDock === "all" ? "xl:right-[calc(50%+308px)] xl:top-6 xl:translate-y-0" : "xl:right-[calc(50%+314px)] xl:top-[35%] xl:-translate-y-1/2"} ${dockRevealed ? "dock-beads--shown dock-revealed" : "dock-beads--hidden pointer-events-none"}`}
       onMouseEnter={() => {
         setHovered(true);
         cancelClose();
@@ -220,7 +220,7 @@ export default function ArticleListSidebar() {
       {/* 展开面板：从圆球右侧缓慢展开 */}
       <div className={activeDock === "all" ? "relative" : "absolute right-full top-1/2 mr-3 -translate-y-1/2"}>
       <div
-        className={`kanle-dock-panel ${activeDock === "all" ? "is-all" : ""} relative overflow-hidden rounded-[24px] bg-white/70 backdrop-blur-2xl backdrop-saturate-150 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-[#2b2b30]/65 ${
+        className={`kanle-dock-panel ${activeDock === "all" ? "is-all bg-transparent" : "bg-white/70 backdrop-blur-2xl backdrop-saturate-150 dark:bg-[#2b2b30]/65"} relative overflow-hidden rounded-[24px] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           activeDock === "all" ? "w-[clamp(260px,calc(50vw-390px),320px)]" : "w-[240px] xl:w-[260px]"
         } origin-right ${
           activeDock ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none -translate-x-2 scale-[0.98] opacity-0"
@@ -242,7 +242,7 @@ export default function ArticleListSidebar() {
       >
         <div
           ref={sidebarScrollRef}
-          className={`no-scrollbar ${activeDock === "all" ? "max-h-[calc(100vh-1.5rem)]" : "max-h-[min(72vh,680px)]"} space-y-3 overflow-y-auto p-3`}
+          className={`no-scrollbar ${activeDock === "all" ? "max-h-[calc(100vh-1.5rem)] px-3 pb-3 pt-0" : "max-h-[min(72vh,680px)] p-3"} space-y-3 overflow-y-auto`}
         >
           {showArticles && (
             <div className={`sidebar-card p-4 ${renderedDock === "articles" || renderedDock === "all" ? "" : "hidden"}`}>

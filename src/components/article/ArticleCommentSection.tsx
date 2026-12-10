@@ -7,10 +7,38 @@ import { cravatarUrl } from "@/lib/avatar";
 import { findParentComment, findRootCommentId } from "@/lib/comment-utils";
 import { getCurrentUser, CurrentUser } from "@/lib/auth";
 import { EMOJI_LIST, editableToShortcode, renderTextWithEmoji } from "@/lib/emoji";
-import { Smile, ThumbsUp, X, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertCircle, Smile, ThumbsUp, X, ChevronDown, ChevronUp } from "lucide-react";
 import { getApiUrl } from "@/lib/api-fetch";
+import { useCommentGuard } from "@/lib/comment-guard";
+import PendingCommentsBar from "@/components/PendingCommentsBar";
+import { captureScrollAnchor, restoreScrollAnchor } from "@/lib/scroll-anchor";
 
 const API_URL = getApiUrl();
+
+function commentLikesStorageKey(postId: string): string {
+  return `kanle-comment-likes-${postId}`;
+}
+
+function readStoredCommentLikes(postId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(commentLikesStorageKey(postId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function storeCommentLike(postId: string, commentId: string, liked: boolean): void {
+  try {
+    const set = readStoredCommentLikes(postId);
+    if (liked) set.add(commentId);
+    else set.delete(commentId);
+    localStorage.setItem(commentLikesStorageKey(postId), JSON.stringify([...set]));
+  } catch {
+    // ignore
+  }
+}
 
 interface ArticleCommentSectionProps {
   post: Post;
@@ -64,8 +92,10 @@ export default function ArticleCommentSection({
   const [inlineSubmitting, setInlineSubmitting] = useState(false);
   const [inlineShowEmoji, setInlineShowEmoji] = useState(false);
   const [inlineError, setInlineError] = useState("");
+  const { getPayload: getCommentGuardPayload, refreshChallenge: refreshCommentChallenge } = useCommentGuard();
   // 回复折叠状态：默认折叠，点击"N条回复"展开
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
+  const [visibleThreadCount, setVisibleThreadCount] = useState(8);
   const inlineEditorRef = useRef<HTMLDivElement>(null);
   const inlineSavedRange = useRef<Range | null>(null);
 
@@ -77,6 +107,34 @@ export default function ArticleCommentSection({
     }
     return map;
   });
+
+  // SSR 首屏评论不带当前访客的点赞状态；客户端拉取最新评论后要同步回来，
+  // 否则刷新后明明已点赞却显示未点赞。
+  useEffect(() => {
+    setCommentLikes((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      const stored = readStoredCommentLikes(post.id);
+      for (const c of comments) {
+        const server = {
+          likeCount: c.likeCount || 0,
+          meLiked: !!c.meLiked || stored.has(c.id),
+        };
+        const current = prev[c.id];
+        if (!current) {
+          next[c.id] = server;
+          changed = true;
+        } else if (
+          current.meLiked !== server.meLiked ||
+          current.likeCount !== server.likeCount
+        ) {
+          next[c.id] = server;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [comments, post.id]);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
@@ -305,12 +363,24 @@ export default function ArticleCommentSection({
       authorWebsite = website;
     }
 
+    // 未登录访客不能冒用文章作者/站长的邮箱
+    const ownerEmail = String(post.author?.email || "").trim().toLowerCase();
+    if (
+      !currentUser?.isLoggedIn &&
+      ownerEmail &&
+      authorEmail.trim().toLowerCase() === ownerEmail
+    ) {
+      errorSetter("管理员邮箱仅限管理员本人登录后使用，请更换邮箱");
+      return false;
+    }
+
     errorSetter("");
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (currentUser?.isLoggedIn && currentUser.token) {
         headers.Authorization = `Bearer ${currentUser.token}`;
       }
+      const guardPayload = await getCommentGuardPayload();
       const res = await fetch(`${API_URL}/posts/${post.id}/comments`, {
         method: "POST",
         headers,
@@ -323,8 +393,10 @@ export default function ArticleCommentSection({
           replyTo: replyToAuthor,
           replyToEmail: replyToEmail || undefined,
           replyToId: replyToId || undefined,
+          ...guardPayload,
         }),
       });
+      void refreshCommentChallenge();
       if (!res.ok) {
         if (res.status === 429 || res.status === 403) {
           const data = await res.json().catch(() => ({ message: "" }));
@@ -506,11 +578,12 @@ export default function ArticleCommentSection({
     const current = commentLikes[commentId] || { likeCount: 0, meLiked: false };
     const newMeLiked = !current.meLiked;
     const newLikeCount = newMeLiked ? current.likeCount + 1 : Math.max(0, current.likeCount - 1);
-    // 乐观更新
+    // 乐观更新，同时写入本地缓存，刷新后即使 Cookie 身份丢失也能保持已赞状态
     setCommentLikes((prev) => ({
       ...prev,
       [commentId]: { likeCount: newLikeCount, meLiked: newMeLiked },
     }));
+    storeCommentLike(post.id, commentId, newMeLiked);
     try {
       const user = getCurrentUser();
       const name = user?.nickname || "访客";
@@ -528,6 +601,7 @@ export default function ArticleCommentSection({
       if (!res.ok) {
         // 回滚
         setCommentLikes((prev) => ({ ...prev, [commentId]: current }));
+        storeCommentLike(post.id, commentId, current.meLiked);
         return;
       }
       const data = await res.json();
@@ -537,6 +611,7 @@ export default function ArticleCommentSection({
       }));
     } catch {
       setCommentLikes((prev) => ({ ...prev, [commentId]: current }));
+      storeCommentLike(post.id, commentId, current.meLiked);
     }
   };
 
@@ -569,6 +644,12 @@ export default function ArticleCommentSection({
   const isLoggedIn = currentUser?.isLoggedIn;
   const showInfoForm = !isLoggedIn && (!currentUser || editing);
   const commentCount = comments.length;
+  const postAuthorEmail = (post.author?.email || "").toLowerCase();
+  const currentIsPostAuthor = !!(
+    currentUser?.email &&
+    postAuthorEmail &&
+    currentUser.email.toLowerCase() === postAuthorEmail
+  );
 
   // 按线程分组：顶级评论 + 其下所有回复（含跨级回复，如 C 回复 B 仍归入 A 的线程）
   // 通过 replyToId / replyTo 链向上查找根评论，确保整条对话归在一起
@@ -604,14 +685,25 @@ export default function ArticleCommentSection({
     return result;
   }, [comments]);
 
+  const threadAnchorsRef = useRef<Map<string, number | null>>(new Map());
+
   const toggleThread = useCallback((id: string) => {
+    const wasExpanded = expandedThreads.has(id);
+    const el = document.getElementById(`comment-${id}`);
+    if (!wasExpanded) {
+      threadAnchorsRef.current.set(id, captureScrollAnchor(el));
+    }
+    const anchor = threadAnchorsRef.current.get(id) ?? null;
     setExpandedThreads((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  }, []);
+    if (wasExpanded) {
+      requestAnimationFrame(() => restoreScrollAnchor(el, anchor));
+    }
+  }, [expandedThreads]);
 
   // 内联回复框（顶级评论和回复共用）
   const renderInlineReplyForm = (comment: Comment) => {
@@ -631,7 +723,7 @@ export default function ArticleCommentSection({
               }}
               onInvalid={(e) => e.currentTarget.setCustomValidity("请输入昵称")}
               placeholder="昵称 *"
-              className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+              className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
             />
             <input
               type="email"
@@ -646,19 +738,19 @@ export default function ArticleCommentSection({
                 input.setCustomValidity(input.value ? "请输入有效的邮箱" : "请输入邮箱");
               }}
               placeholder="邮箱 *"
-              className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+              className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
             />
             <input
               type="text"
               value={formWebsite}
               onChange={(e) => setFormWebsite(e.target.value)}
               placeholder="网站 (选填)"
-              className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+              className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
             />
           </div>
         )}
         {/* 灰色输入容器 — 与底部编辑器同风格 */}
-        <div className="rounded-md bg-gray-100 dark:bg-[#232328]">
+        <div className="rounded-md bg-gray-50 dark:bg-white/[0.06]">
           <div className="relative">
             <div
               ref={inlineEditorRef}
@@ -721,7 +813,10 @@ export default function ArticleCommentSection({
         <div className="mt-1.5 flex items-center justify-between px-1">
           <span className="text-[13px] text-wechat-time">
             {inlineError ? (
-              <span className="text-red-500 dark:text-red-400">{inlineError}</span>
+              <span className="comment-error inline-flex max-w-full items-center gap-1 rounded-md bg-red-50 px-2 py-1 text-[12px] text-red-500 dark:bg-red-500/10 dark:text-red-400">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 break-words">{inlineError}</span>
+              </span>
             ) : inlineContent.length > 0 ? (
               `${inlineContent.length} 字`
             ) : (
@@ -760,7 +855,7 @@ export default function ArticleCommentSection({
             /* 默认状态：写留言横条 + 右侧表情图标，点击展开 */
             <div
               onClick={handleExpand}
-              className="flex cursor-text items-center justify-between rounded-md bg-gray-100 px-3 py-2.5 transition-colors hover:bg-gray-200/60 dark:bg-[#232328] dark:hover:bg-[#2a2a30]"
+              className="flex cursor-text items-center justify-between rounded-md bg-gray-50 px-3 py-2.5 transition-colors hover:bg-gray-100 dark:bg-white/[0.06] dark:hover:bg-white/[0.08]"
             >
               <span className="text-[15px] text-wechat-time md:text-[16px]">写留言</span>
               <Smile className="h-5 w-5 text-wechat-time md:h-[18px] md:w-[18px]" />
@@ -780,7 +875,7 @@ export default function ArticleCommentSection({
                     }}
                     onInvalid={(e) => e.currentTarget.setCustomValidity("请输入昵称")}
                     placeholder="昵称 *"
-                    className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+                    className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
                   />
                   <input
                     type="email"
@@ -795,14 +890,14 @@ export default function ArticleCommentSection({
                       input.setCustomValidity(input.value ? "请输入有效的邮箱" : "请输入邮箱");
                     }}
                     placeholder="邮箱 *"
-                    className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+                    className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
                   />
                   <input
                     type="text"
                     value={formWebsite}
                     onChange={(e) => setFormWebsite(e.target.value)}
                     placeholder="网站 (选填)"
-                    className="min-w-0 rounded-[4px] bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:outline-none focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.08]"
+                    className="min-w-0 rounded-md bg-gray-50 px-2.5 py-2 text-[13px] text-wechat-text placeholder:text-wechat-time focus:bg-gray-50 focus:outline-none dark:bg-white/[0.06] dark:focus:bg-white/[0.06]"
                   />
                   {editing && (
                     <div className="flex gap-1.5">
@@ -868,7 +963,7 @@ export default function ArticleCommentSection({
               </div>
 
               {/* 灰色输入框 + 表情图标 */}
-              <div ref={inputContainerRef} className="rounded-md bg-gray-100 dark:bg-[#232328]">
+              <div ref={inputContainerRef} className="rounded-md bg-gray-50 dark:bg-white/[0.06]">
                 <div className="relative">
                   <div
                     ref={editorRef}
@@ -946,7 +1041,10 @@ export default function ArticleCommentSection({
               <div className="mt-1.5 flex items-center justify-between px-1">
                 <span className="text-[13px] text-wechat-time">
                   {error ? (
-                    <span className="text-red-500 dark:text-red-400">{error}</span>
+                    <span className="comment-error inline-flex max-w-full items-center gap-1 rounded-md bg-red-50 px-2 py-1 text-[12px] text-red-500 dark:bg-red-500/10 dark:text-red-400">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">{error}</span>
+                    </span>
                   ) : content.length > 0 ? (
                     `${content.length} 字`
                   ) : (
@@ -968,15 +1066,21 @@ export default function ArticleCommentSection({
         </form>
       )}
 
+      <PendingCommentsBar postId={post.id} />
+
       {/* 评论列表 — 线程化分组：顶级评论 + 可折叠回复 */}
       {commentCount > 0 ? (
         <div className="mt-4 space-y-4">
-          {threads.map((thread, threadIndex) => {
+          {threads.slice(0, visibleThreadCount).map((thread, threadIndex) => {
             const parent = thread.parent;
             const replies = thread.replies;
             const isExpanded = expandedThreads.has(parent.id);
             const likeData = commentLikes[parent.id] || { likeCount: parent.likeCount || 0, meLiked: !!parent.meLiked };
             const isOrphan = !!parent.replyTo;
+            const isFirstComment = threadIndex === 0 && !isOrphan;
+            const authorLiked =
+              !!parent.authorLiked || (currentIsPostAuthor && likeData.meLiked);
+            const authorReplied = replies.some((reply) => reply.isAuthor);
 
             return (
               <div key={parent.id} id={`comment-${parent.id}`} className="flex gap-3 scroll-mt-20">
@@ -1005,7 +1109,7 @@ export default function ArticleCommentSection({
                         {parent.region}
                       </span>
                     )}
-                    <span className="text-[12px] text-wechat-time md:text-[13px]">
+                    <span suppressHydrationWarning className="text-[12px] text-wechat-time md:text-[13px]">
                       {formatRelativeTime(parent.createdAt)}
                     </span>
                   </div>
@@ -1013,6 +1117,7 @@ export default function ArticleCommentSection({
                   <div className="mt-1 flex items-end justify-between gap-3">
                     <div
                       className="min-w-0 flex-1 text-[14px] leading-[1.6] text-wechat-text dark:text-gray-200 md:text-[15px]"
+                      data-comment-content
                       dangerouslySetInnerHTML={{ __html: renderTextWithEmoji(parent.content) }}
                     />
                     <div className="flex shrink-0 items-center gap-4 pb-0.5">
@@ -1045,9 +1150,13 @@ export default function ArticleCommentSection({
                       </button>
                     </div>
                   </div>
-                  {/* 首评标签（仅第一条顶级评论） */}
-                  {threadIndex === 0 && !isOrphan && (
-                    <div className="mt-1 text-[12px] text-[#07c160]">首评</div>
+                  {/* 评论标记：首评 → 作者赞过 → 作者回复过 */}
+                  {(isFirstComment || authorLiked || authorReplied) && (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#07c160]">
+                      {isFirstComment && <span>首评</span>}
+                      {authorLiked && <span>作者赞过</span>}
+                      {authorReplied && <span>作者回复过</span>}
+                    </div>
                   )}
                   {/* 内联回复框 */}
                   {renderInlineReplyForm(parent)}
@@ -1069,6 +1178,8 @@ export default function ArticleCommentSection({
                       <div className="mt-2 space-y-3">
                         {replies.map((reply) => {
                           const replyLikeData = commentLikes[reply.id] || { likeCount: reply.likeCount || 0, meLiked: !!reply.meLiked };
+                          const replyAuthorLiked =
+                            !!reply.authorLiked || (currentIsPostAuthor && replyLikeData.meLiked);
                           // 直接回复顶级评论的：不显示"回复 @X"；回复其他回复的：显示
                           // 优先用 replyToId 精确比较，旧数据 fallback 到 author name 比较
                           const showReplyTo = reply.replyToId
@@ -1098,13 +1209,14 @@ export default function ArticleCommentSection({
                                   {reply.region && (
                                     <span className="text-[11px] text-wechat-time">{reply.region}</span>
                                   )}
-                                  <span className="text-[11px] text-wechat-time">
+                                  <span suppressHydrationWarning className="text-[11px] text-wechat-time">
                                     {formatRelativeTime(reply.createdAt)}
                                   </span>
                                 </div>
                                 <div className="mt-0.5 flex items-end justify-between gap-2">
                                   <div
                                     className="min-w-0 flex-1 text-[13px] leading-[1.5] text-wechat-text dark:text-gray-200"
+                                    data-comment-content
                                     dangerouslySetInnerHTML={{ __html: renderTextWithEmoji(reply.content) }}
                                   />
                                   <div className="flex shrink-0 items-center gap-3 pb-0.5">
@@ -1137,6 +1249,9 @@ export default function ArticleCommentSection({
                                     </button>
                                   </div>
                                 </div>
+                                {replyAuthorLiked && (
+                                  <div className="mt-1 text-[11px] text-[#07c160]">作者赞过</div>
+                                )}
                                 {renderInlineReplyForm(reply)}
                               </div>
                             </div>
@@ -1159,6 +1274,17 @@ export default function ArticleCommentSection({
               </div>
             );
           })}
+          {threads.length > visibleThreadCount && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleThreadCount((count) => count + 8)}
+                className="rounded-full px-4 py-2 text-[13px] text-wechat-time transition-colors hover:bg-black/[0.04] hover:text-wechat-text dark:hover:bg-white/[0.06]"
+              >
+                查看更多留言
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <p className="mt-4 text-center text-[13px] text-wechat-time">还没有留言，快来抢沙发~</p>

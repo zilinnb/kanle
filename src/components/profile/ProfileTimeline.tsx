@@ -46,8 +46,9 @@ export default function ProfileTimeline({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
   const [ads, setAds] = useState<Post[]>([]);
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const hasUserScrolledRef = useRef(false);
   const fetchSettings = useSiteSettings((s) => s.fetchSettings);
   const adOnArchives = useSiteSettings((s) => s.adOnArchives);
   const settingsLoaded = useSiteSettings((s) => s.loaded);
@@ -171,16 +172,44 @@ export default function ProfileTimeline({
     }
   }, [page, hasMore, ownerId]);
 
+
+
+  // 用户真正滚动过之后才允许自动加载，避免首屏内容不足时 sentinel 一上来就连续拉完全部。
+  useEffect(() => {
+    const isDesktop = window.matchMedia("(min-width: 768px)").matches;
+    const root = isDesktop ? document.getElementById("scroll-root") : null;
+    const target: HTMLElement | Window = root || window;
+
+    const onScroll = () => {
+      hasUserScrolledRef.current = true;
+      const sentinel = sentinelRef.current;
+      if (!sentinel) return;
+      const rect = sentinel.getBoundingClientRect();
+      const viewportBottom = root
+        ? root.getBoundingClientRect().bottom
+        : window.innerHeight;
+      if (rect.top <= viewportBottom + 260) loadMore();
+    };
+
+    target.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onScroll, { passive: true });
+    window.addEventListener("touchmove", onScroll, { passive: true });
+    return () => {
+      target.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onScroll);
+      window.removeEventListener("touchmove", onScroll);
+    };
+  }, [loadMore]);
+
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
-    const isDesktop = window.matchMedia("(min-width: 768px)").matches;
-    const root = isDesktop ? document.getElementById("scroll-root") : null;
+    // root 用视口：桌面滚动的虽是内层 scroll-root，sentinel 进入视口时也能正确触发。
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) loadMore();
+        if (entries[0].isIntersecting && hasUserScrolledRef.current) loadMore();
       },
-      { root, rootMargin: "100px" }
+      { root: null, rootMargin: "200px" }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -262,13 +291,12 @@ export default function ProfileTimeline({
           </div>
         ))}
         {loadingMore && (
-          <div className="flex items-center justify-center py-4 text-[13px] text-wechat-time">
-            加载中...
+          <div className="flex items-center justify-center py-5 text-[13px] text-wechat-time">
+            <span className="animate-pulse">正在加载中...</span>
           </div>
         )}
       </div>
 
-      {/* Sentinel for IntersectionObserver */}
       <div ref={sentinelRef} className="h-1" />
 
       {error && (

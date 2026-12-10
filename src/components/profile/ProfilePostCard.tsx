@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Play, Pause, Music2, Link as LinkIcon, FileText, Star, Film } from "lucide-react";
-import type { Post, PostMusic, PostImage } from "@/lib/mock-data";
+import { type Post, type PostMusic, type PostImage } from "@/lib/mock-data";
 import { getImageSrc } from "@/lib/post-image";
 import { renderContent } from "@/lib/sanitize";
 import { useMusicPlayer } from "@/lib/music-player-store";
@@ -194,12 +194,12 @@ export default function ProfilePostCard({ post }: ProfilePostCardProps) {
   if (kind === "text") {
     return (
       <article
-        onClick={goDetail}
+        data-route-loading="detail" onClick={goDetail}
         className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
       >
         <div className="max-w-[320px] rounded-md bg-wechat-bubble px-2.5 py-1.5 transition-opacity active:opacity-80 dark:bg-wechat-bubble">
           <div
-            className="rich-content text-[14px] leading-[20px] text-wechat-text"
+            className="rich-content line-clamp-3 max-h-[60px] overflow-hidden text-[14px] leading-[20px] text-wechat-text"
             dangerouslySetInnerHTML={{ __html: renderContent(post.content || text) }}
           />
         </div>
@@ -226,7 +226,7 @@ export default function ProfilePostCard({ post }: ProfilePostCardProps) {
   return (
     <article
       className="flex cursor-pointer items-start gap-3 px-4 py-1.5 transition-opacity active:opacity-80 sm:px-5 md:px-6"
-      onClick={goDetail}
+      data-route-loading="detail" onClick={goDetail}
     >
       {/* Left: thumbnail */}
       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded bg-black/5 dark:bg-white/5">
@@ -263,7 +263,7 @@ export default function ProfilePostCard({ post }: ProfilePostCardProps) {
       <div className="min-w-0 flex-1 pt-1">
         {post.content ? (
           <div
-            className="rich-content line-clamp-2 text-[14px] leading-[20px] text-wechat-text"
+            className="rich-content line-clamp-3 max-h-[60px] overflow-hidden text-[14px] leading-[20px] text-wechat-text"
             dangerouslySetInnerHTML={{ __html: renderContent(post.content) }}
           />
         ) : (
@@ -295,14 +295,14 @@ function ProfileMusicCard({ post, cover, goDetail }: { post: Post; cover: string
 
   return (
     <article
-      onClick={goDetail}
+      data-route-loading="detail" onClick={goDetail}
       className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
     >
       <div className="max-w-[280px] rounded-md bg-wechat-bubble px-2.5 py-2 transition-opacity active:opacity-80 dark:bg-wechat-bubble">
         {/* 文本内容（如有）显示在灰色卡片内部上方 */}
         {hasContent && (
           <div
-            className="rich-content mb-2 text-[14px] leading-[20px] text-wechat-text"
+            className="rich-content mb-2 line-clamp-3 max-h-[60px] overflow-hidden text-[14px] leading-[20px] text-wechat-text"
             dangerouslySetInnerHTML={{ __html: renderContent(post.content) }}
           />
         )}
@@ -355,7 +355,7 @@ function ProfileLinkCard({ post, cover, goDetail }: { post: Post; cover: string;
   if (!hasContent) {
     return (
       <article
-        onClick={goDetail}
+        data-route-loading="detail" onClick={goDetail}
         className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
       >
         <div className="flex max-w-[280px] w-full items-center gap-2.5 transition-opacity active:opacity-80">
@@ -386,12 +386,12 @@ function ProfileLinkCard({ post, cover, goDetail }: { post: Post; cover: string;
   // 有文本内容时：灰色背景容器，文本在上方，链接行在下方
   return (
     <article
-      onClick={goDetail}
+      data-route-loading="detail" onClick={goDetail}
       className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
     >
       <div className="max-w-[280px] rounded-md bg-wechat-bubble px-2.5 py-2 transition-opacity active:opacity-80 dark:bg-wechat-bubble">
         <div
-          className="rich-content mb-2 text-[14px] leading-[20px] text-wechat-text"
+          className="rich-content mb-2 line-clamp-3 max-h-[60px] overflow-hidden text-[14px] leading-[20px] text-wechat-text"
           dangerouslySetInnerHTML={{ __html: renderContent(post.content) }}
         />
         <div className="flex w-full items-center gap-2.5 transition-opacity active:opacity-80">
@@ -434,7 +434,7 @@ function ProfileArticleCard({ post, cover, goDetail }: { post: Post; cover: stri
       .trim();
   return (
     <article
-      onClick={goDetail}
+      data-route-loading="detail" onClick={goDetail}
       className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
     >
       <div
@@ -484,14 +484,14 @@ function ProfileDoubanCard({ post, cover, goDetail }: { post: Post; cover: strin
 
   return (
     <article
-      onClick={goDetail}
+      data-route-loading="detail" onClick={goDetail}
       className="cursor-pointer px-4 py-1.5 sm:px-5 md:px-6"
     >
       <div className="max-w-[280px] rounded-md bg-wechat-bubble px-2.5 py-2 transition-opacity active:opacity-80 dark:bg-wechat-bubble">
         {/* 文本内容（如有）显示在灰色卡片内部上方 */}
         {hasContent && (
           <div
-            className="rich-content mb-2 text-[14px] leading-[20px] text-wechat-text"
+            className="rich-content mb-2 line-clamp-3 max-h-[60px] overflow-hidden text-[14px] leading-[20px] text-wechat-text"
             dangerouslySetInnerHTML={{ __html: renderContent(post.content) }}
           />
         )}
@@ -536,6 +536,11 @@ function ProfileDoubanCard({ post, cover, goDetail }: { post: Post; cover: strin
                 </span>
               )}
             </div>
+            {douban?.intro && (
+              <p className="mt-1 line-clamp-1 text-[10.5px] leading-[15px] text-wechat-time/80">
+                {douban.intro}
+              </p>
+            )}
           </div>
         </div>
       </div>

@@ -11,6 +11,7 @@ import { PublishModal, type LoggedInUser } from "@/components/TopBar";
 import { SocialIcon, getSocialPlatform } from "@/components/SocialIcons";
 import AdminNotifications from "@/components/AdminNotifications";
 import { getApiUrl } from "@/lib/api-fetch";
+import { shuffleFriendLinks } from "@/lib/friend-links";
 
 interface FriendLink {
   id: string;
@@ -154,10 +155,10 @@ export default function Sidebar({ owner }: SidebarProps) {
   useEffect(() => {
     // 不传 page/limit，后端会用 RAND() 返回全部友链的随机顺序；
     // 首页先展示 5 条，加载更多从同一份随机列表中继续取，避免重复。
-    fetch(`${API_URL}/friends`)
+    fetch(`${API_URL}/friends?_=${Date.now()}`)
       .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
       .then((data: { data: FriendLink[]; pagination?: { hasMore: boolean } }) => {
-        const all = Array.isArray(data.data) ? data.data : [];
+        const all = shuffleFriendLinks(Array.isArray(data.data) ? data.data : []);
         allFriendLinksRef.current = all;
         setFriendLinks(all.slice(0, 5));
         setFriendsPage(1);
@@ -568,9 +569,11 @@ export default function Sidebar({ owner }: SidebarProps) {
                                 src={resolveFriendAvatar(link, 56)}
                                 alt={link.name}
                                 fill
-                                className="object-cover"
+                                className="friend-avatar-img object-cover"
                                 sizes="28px"
                                 unoptimized
+                                onLoad={(e) => e.currentTarget.classList.add("is-loaded")}
+                                onError={(e) => e.currentTarget.classList.add("is-loaded")}
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center">
@@ -588,7 +591,7 @@ export default function Sidebar({ owner }: SidebarProps) {
                               </p>
                             )}
                           </div>
-                          <ExternalLink className="ml-1 h-3 w-3 shrink-0 text-wechat-time transition-colors group-hover:text-wechat-text" />
+                          
                         </a>
                       </li>
                     ))}
@@ -683,7 +686,7 @@ export default function Sidebar({ owner }: SidebarProps) {
                               )}
                             </div>
                           </div>
-                          <ExternalLink className="mt-0.5 ml-1 h-3 w-3 shrink-0 text-wechat-time transition-colors group-hover:text-wechat-text" />
+                          
                         </a>
                       </li>
                     ))}

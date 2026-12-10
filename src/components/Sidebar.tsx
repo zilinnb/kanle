@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
-import { BookUser, Bell, Camera, ExternalLink, Eye, EyeOff, LayoutDashboard, Link2, Lock, LogOut, Maximize2, Minimize2, MoreVertical, Rss, UserRound } from "lucide-react";
+import { BookUser, Bell, Camera, ChevronDown, ChevronUp, Eye, EyeOff, LayoutDashboard, Link2, Lock, LogOut, Maximize2, Minimize2, MoreVertical, Rss, UserRound, Wifi, WifiOff } from "lucide-react";
 import { User as UserType } from "@/lib/mock-data";
 import { cravatarUrl } from "@/lib/avatar";
 import { getImageUrl } from "@/lib/site-settings-store";
@@ -14,14 +14,18 @@ import AdminNotifications from "@/components/AdminNotifications";
 import NotificationBadge from "@/components/NotificationBadge";
 import { useDockReveal } from "@/lib/use-dock-reveal";
 import { getApiUrl } from "@/lib/api-fetch";
+import { groupFriendLinks, shuffleFriendLinks } from "@/lib/friend-links";
+import FriendCategoryHeader from "@/components/FriendCategoryHeader";
 
 interface FriendLink {
   id: string;
+  isOnline?: boolean | null;
   name: string;
   url: string;
   desc: string;
   email: string;
   avatar: string;
+  category?: string;
 }
 
 interface RssArticleItem {
@@ -74,13 +78,27 @@ interface SidebarProps {
 
 export default function Sidebar({ owner }: SidebarProps) {
   const [friendLinks, setFriendLinks] = useState<FriendLink[]>([]);
+  const [collapsedFriendCategories, setCollapsedFriendCategories] = useState<Set<string>>(new Set());
+  const friendGroups = useMemo(() => groupFriendLinks(friendLinks), [friendLinks]);
+  const friendCategoriesInitializedRef = useRef(false);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
   const [friendsPage, setFriendsPage] = useState(1);
   const [friendsHasMore, setFriendsHasMore] = useState(false);
   const [friendsLoadingMore, setFriendsLoadingMore] = useState(false);
+  const [friendsCollapsed, setFriendsCollapsed] = useState(false);
   const friendsLoadingRef = useRef(false);
+  const friendsSentinelRef = useRef<HTMLDivElement>(null);
+  const friendsPausedRef = useRef(false);
   const allFriendLinksRef = useRef<FriendLink[]>([]);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (friendCategoriesInitializedRef.current || friendGroups.length === 0) return;
+    friendCategoriesInitializedRef.current = true;
+    if (friendGroups.length > 1) {
+      setCollapsedFriendCategories(new Set(friendGroups.slice(1).map((group) => group.category)));
+    }
+  }, [friendGroups]);
 
   // 友圈（RSS）文章
   const [rssArticles, setRssArticles] = useState<RssArticleItem[]>([]);
@@ -89,6 +107,7 @@ export default function Sidebar({ owner }: SidebarProps) {
   const [rssHasMore, setRssHasMore] = useState(false);
   const [rssLoadingMore, setRssLoadingMore] = useState(false);
   const rssLoadingRef = useRef(false);
+  const rssSentinelRef = useRef<HTMLDivElement>(null);
   const [sidebarTab, setSidebarTab] = useState<"friends" | "rss">("friends");
   const [loggedIn, setLoggedIn] = useState<LoggedInUser | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -265,10 +284,10 @@ export default function Sidebar({ owner }: SidebarProps) {
   useEffect(() => {
     // 不传 page/limit，后端会用 RAND() 返回全部友链的随机顺序；
     // 首页先展示 5 条，加载更多从同一份随机列表中继续取，避免重复。
-    fetch(`${API_URL}/friends`)
+    fetch(`${API_URL}/friends?_=${Date.now()}`)
       .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
       .then((data: { data: FriendLink[]; pagination?: { hasMore: boolean } }) => {
-        const all = Array.isArray(data.data) ? data.data : [];
+        const all = shuffleFriendLinks(Array.isArray(data.data) ? data.data : []);
         allFriendLinksRef.current = all;
         setFriendLinks(all.slice(0, 5));
         setFriendsPage(1);
@@ -280,7 +299,7 @@ export default function Sidebar({ owner }: SidebarProps) {
 
   // 友圈 RSS 文章首次加载（切换到 rss tab 时触发）
   const loadRssFirst = useCallback(async () => {
-    if (rssLoaded) return;
+    // 每次切到友圈都重新拉第一页，避免新订阅/新文章被 rssLoaded 缓存挡住。
     try {
       const res = await fetch(`${API_URL}/rss/articles?page=1&limit=10`);
       const data = await res.json();
@@ -294,7 +313,7 @@ export default function Sidebar({ owner }: SidebarProps) {
     } finally {
       setRssLoaded(true);
     }
-  }, [rssLoaded]);
+  }, []);
 
   // 友圈分页：加载更多
   const loadMoreRss = useCallback(async () => {
@@ -345,10 +364,70 @@ export default function Sidebar({ owner }: SidebarProps) {
   }, [friendsPage, friendsHasMore]);
 
   const collapseFriends = useCallback(() => {
+    // 收起后暂停自动加载，否则 sentinel 仍在视口内会立刻再次展开，
+    // 表现就是点一下闪一下又回来。
+    friendsPausedRef.current = true;
+    setFriendsCollapsed(true);
     setFriendsPage(1);
     setFriendLinks(allFriendLinksRef.current.slice(0, 5));
     setFriendsHasMore(allFriendLinksRef.current.length > 5);
   }, []);
+
+  const expandFriends = useCallback(() => {
+    friendsPausedRef.current = false;
+    setFriendsCollapsed(false);
+    const all = allFriendLinksRef.current;
+    const firstBatch = Math.min(10, all.length);
+    setFriendLinks(all.slice(0, firstBatch));
+    setFriendsPage(firstBatch <= 5 ? 1 : 2);
+    setFriendsHasMore(all.length > firstBatch);
+  }, []);
+
+  // 用户重新滚动友链面板时恢复自动加载
+  useEffect(() => {
+    const target: HTMLElement | Window = sidebarScrollRef.current || window;
+    const resume = () => {
+      friendsPausedRef.current = false;
+    };
+    target.addEventListener("scroll", resume, { passive: true });
+    window.addEventListener("wheel", resume, { passive: true });
+    window.addEventListener("touchmove", resume, { passive: true });
+    return () => {
+      target.removeEventListener("scroll", resume);
+      window.removeEventListener("wheel", resume);
+      window.removeEventListener("touchmove", resume);
+    };
+  }, []);
+
+  // 友链滚动到底部自动加载
+  useEffect(() => {
+    if (sidebarTab !== "friends" || !friendsHasMore || friendsLoadingMore) return;
+    const sentinel = friendsSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !friendsPausedRef.current) loadMoreFriends();
+      },
+      { root: null, rootMargin: "160px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [sidebarTab, friendsHasMore, friendsLoadingMore, loadMoreFriends]);
+
+  // 友圈滚动到底部自动加载
+  useEffect(() => {
+    if (sidebarTab !== "rss" || !rssHasMore || rssLoadingMore) return;
+    const sentinel = rssSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) loadMoreRss();
+      },
+      { root: null, rootMargin: "160px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [sidebarTab, rssHasMore, rssLoadingMore, loadMoreRss]);
 
   useEffect(() => {
     fetch(`${API_URL}/settings`)
@@ -475,7 +554,7 @@ export default function Sidebar({ owner }: SidebarProps) {
       ref={dockRef}
       data-sidebar
       data-dock-root
-      className={`hidden xl:flex xl:fixed xl:z-30 xl:items-center xl:gap-3 transition-opacity duration-300 ${activeDock === "all" ? "xl:left-[calc(50%+308px)] xl:top-3 xl:translate-y-0" : "xl:left-[calc(50%+314px)] xl:top-[35%] xl:-translate-y-1/2"} ${dockRevealed ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      className={`dock-beads hidden xl:flex xl:fixed xl:z-30 xl:items-center xl:gap-3 ${activeDock === "all" ? "xl:left-[calc(50%+308px)] xl:top-6 xl:translate-y-0" : "xl:left-[calc(50%+314px)] xl:top-[35%] xl:-translate-y-1/2"} ${dockRevealed ? "dock-beads--shown dock-revealed" : "dock-beads--hidden pointer-events-none"}`}
       onMouseEnter={() => {
         setHovered(true);
         cancelDockClose();
@@ -569,7 +648,7 @@ export default function Sidebar({ owner }: SidebarProps) {
       {/* 面板从右侧圆球向左展开 */}
       <div className={activeDock === "all" ? "relative" : "absolute left-full top-1/2 ml-3 -translate-y-1/2"}>
       <div
-        className={`kanle-dock-panel ${activeDock === "all" ? "is-all" : ""} relative overflow-hidden rounded-[24px] bg-white/70 backdrop-blur-2xl backdrop-saturate-150 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-[#2b2b30]/65 ${
+        className={`kanle-dock-panel ${activeDock === "all" ? "is-all bg-transparent" : "bg-white/70 backdrop-blur-2xl backdrop-saturate-150 dark:bg-[#2b2b30]/65"} relative overflow-hidden rounded-[24px] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           activeDock === "all" ? "w-[clamp(260px,calc(50vw-390px),320px)]" : "w-[240px] xl:w-[260px]"
         } origin-left ${
           activeDock ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-2 scale-[0.98] opacity-0"
@@ -589,7 +668,7 @@ export default function Sidebar({ owner }: SidebarProps) {
           }
         }}
       >
-        <div ref={sidebarScrollRef} className={`no-scrollbar ${activeDock === "all" ? "max-h-[calc(100vh-1.5rem)] space-y-3 overflow-y-auto p-3 pb-16" : "max-h-[min(72vh,680px)] space-y-3 overflow-y-auto p-3"}`}>
+        <div ref={sidebarScrollRef} className={`no-scrollbar ${activeDock === "all" ? "max-h-[calc(100vh-1.5rem)] space-y-3 overflow-y-auto px-3 pb-16 pt-0" : "max-h-[min(72vh,680px)] space-y-3 overflow-y-auto p-3"}`}>
           {/* Owner info card */}
           <div className={`sidebar-card p-4 ${renderedDock === "profile" || renderedDock === "all" ? "" : "hidden"}`}>
           {/* Social links */}
@@ -738,24 +817,24 @@ export default function Sidebar({ owner }: SidebarProps) {
         {/* Friend links / RSS card — 仅在有友链时显示 */}
         {(!friendsLoaded || friendLinks.length > 0) && (
           <div className={`sidebar-card p-4 ${renderedDock === "friends" || renderedDock === "all" ? "" : "hidden"}`}>
-            {/* 友链/友圈 切换 tab */}
-            <div className="mb-3 flex gap-1">
+            {/* 友链/友圈 切换 tab：轻量细线，不再用黑色胶囊 */}
+            <div className="mb-2 flex items-center gap-5 border-b border-black/[0.045] dark:border-white/[0.07]">
               <button
                 onClick={() => setSidebarTab("friends")}
-                className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={`relative -mb-px border-b-2 pb-2.5 text-xs font-medium transition-colors ${
                   sidebarTab === "friends"
-                    ? "bg-wechat-text text-wechat-white dark:bg-white dark:text-black"
-                    : "bg-wechat-bubble text-wechat-time hover:text-wechat-text dark:bg-white/5"
+                    ? "border-wechat-text text-wechat-text"
+                    : "border-transparent text-wechat-time hover:text-wechat-text"
                 }`}
               >
                 友链
               </button>
               <button
                 onClick={() => setSidebarTab("rss")}
-                className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={`relative -mb-px border-b-2 pb-2.5 text-xs font-medium transition-colors ${
                   sidebarTab === "rss"
-                    ? "bg-wechat-text text-wechat-white dark:bg-white dark:text-black"
-                    : "bg-wechat-bubble text-wechat-time hover:text-wechat-text dark:bg-white/5"
+                    ? "border-wechat-text text-wechat-text"
+                    : "border-transparent text-wechat-time hover:text-wechat-text"
                 }`}
               >
                 友圈
@@ -768,8 +847,8 @@ export default function Sidebar({ owner }: SidebarProps) {
                 {!friendsLoaded ? (
                   <div className="space-y-2">
                     {[...Array(3)].map((_, i) => (
-                      <div key={i} className="flex items-center gap-2.5 px-2 py-1.5">
-                        <div className="h-7 w-7 shrink-0 animate-pulse rounded-[5px] bg-wechat-bubble dark:bg-white/5" />
+                      <div key={i} className="flex items-center gap-3 py-2.5">
+                        <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-wechat-bubble dark:bg-white/5" />
                         <div className="flex-1 space-y-1.5">
                           <div className="h-3 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           <div className="h-2.5 w-3/4 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
@@ -778,78 +857,127 @@ export default function Sidebar({ owner }: SidebarProps) {
                     ))}
                   </div>
                 ) : (
-                  <ul className="space-y-1">
-                    {friendLinks.map((link) => (
-                      <li key={link.id}>
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-wechat-hover"
-                        >
-                          <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-[5px] bg-wechat-bubble">
-                            {resolveFriendAvatar(link, 56) ? (
-                              <Image
-                                src={resolveFriendAvatar(link, 56)}
-                                alt={link.name}
-                                fill
-                                className="object-cover"
-                                sizes="28px"
-                                unoptimized
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <BookUser className="h-3.5 w-3.5 text-wechat-time" />
-                              </div>
-                            )}
+                  <div className="space-y-1">
+                    {friendGroups.map((group) => {
+                      const collapsed = collapsedFriendCategories.has(group.category);
+                      const showHeader = friendGroups.length > 1 || group.category !== "其他";
+                      return (
+                        <section key={group.category}>
+                          {showHeader && (
+                            <FriendCategoryHeader
+                              category={group.category}
+                              count={group.links.length}
+                              expanded={!collapsed}
+                              onToggle={() =>
+                                setCollapsedFriendCategories((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(group.category)) next.delete(group.category);
+                                  else next.add(group.category);
+                                  return next;
+                                })
+                              }
+                            />
+                          )}
+                          <div
+                            className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                              collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
+                            }`}
+                          >
+                            <div className="overflow-hidden">
+                              <ul className="divide-y divide-black/[0.04] dark:divide-white/[0.06]">
+                                {group.links.map((link) => (
+                                  <li key={link.id}>
+                                    <a
+                                      href={link.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="group flex items-center gap-2.5 py-2 pl-1.5"
+                                    >
+                                      <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-wechat-bubble dark:bg-white/5">
+                                        {resolveFriendAvatar(link, 72) ? (
+                                          <Image
+                                            src={resolveFriendAvatar(link, 72)}
+                                            alt={link.name}
+                                            fill
+                                            className="friend-avatar-img object-cover"
+                                            sizes="32px"
+                                            unoptimized
+                                            onLoad={(e) => e.currentTarget.classList.add("is-loaded")}
+                                            onError={(e) => e.currentTarget.classList.add("is-loaded")}
+                                          />
+                                        ) : (
+                                          <div className="flex h-full w-full items-center justify-center">
+                                            <BookUser className="h-4 w-4 text-wechat-time" />
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[12px] font-medium text-wechat-text transition-colors group-hover:text-wechat-nickname">
+                                          {link.name}
+                                        </p>
+                                        {link.desc && (
+                                          <p className="mt-0.5 truncate text-[10.5px] text-wechat-time">
+                                            {link.desc}
+                                          </p>
+                                        )}
+                                      </div>
+                                      {link.isOnline === false ? (
+  <WifiOff className="h-3.5 w-3.5 shrink-0 text-wechat-time" aria-label="WiFi 离线" />
+) : (
+  <Wifi
+    className={`h-3.5 w-3.5 shrink-0 text-wechat-time ${link.isOnline === true ? "" : "opacity-30"}`}
+    aria-label={link.isOnline === true ? "WiFi 在线" : "WiFi 未检测"}
+  />
+)}
+                                    </a>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13px] font-medium text-wechat-nickname">
-                              {link.name}
-                            </p>
-                            {link.desc && (
-                              <p className="truncate text-xs text-wechat-time">
-                                {link.desc}
-                              </p>
-                            )}
-                          </div>
-                          <ExternalLink className="ml-1 h-3 w-3 shrink-0 text-wechat-time transition-colors group-hover:text-wechat-text" />
-                        </a>
-                      </li>
-                    ))}
+                        </section>
+                      );
+                    })}
                     {friendsLoadingMore &&
                       [...Array(2)].map((_, i) => (
-                        <li key={`fsk-${i}`} className="flex items-center gap-2.5 px-2 py-1.5">
-                          <div className="h-7 w-7 shrink-0 animate-pulse rounded-[5px] bg-wechat-bubble dark:bg-white/5" />
+                        <div key={`fsk-${i}`} className="flex items-center gap-3 py-2.5 pl-2">
+                          <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-wechat-bubble dark:bg-white/5" />
                           <div className="flex-1 space-y-1.5">
                             <div className="h-3 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             <div className="h-2.5 w-3/4 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           </div>
-                        </li>
+                        </div>
                       ))}
-                    {(friendsHasMore || friendsPage > 1) && !friendsLoadingMore && (
-                      <li className="mt-1 flex items-center gap-2">
-                        {friendsHasMore && (
-                          <button
-                            type="button"
-                            onClick={loadMoreFriends}
-                            className="flex-1 rounded-lg py-2 text-center text-xs text-wechat-nickname transition-colors hover:bg-wechat-hover dark:hover:bg-white/5"
-                          >
-                            加载更多
-                          </button>
-                        )}
-                        {friendsPage > 1 && (
-                          <button
-                            type="button"
-                            onClick={collapseFriends}
-                            className={`rounded-lg py-2 text-center text-xs text-wechat-time transition-colors hover:bg-wechat-hover dark:hover:bg-white/5 ${friendsHasMore ? "flex-1" : "w-full"}`}
-                          >
-                            收起
-                          </button>
-                        )}
-                      </li>
+                  </div>
+                )}
+                {friendsLoadingMore && (
+                  <div className="flex items-center justify-center py-3 text-[11px] text-wechat-time">
+                    <span className="animate-pulse">正在加载中...</span>
+                  </div>
+                )}
+                <div ref={friendsSentinelRef} className="h-1" />
+                {(friendsCollapsed || friendLinks.length > 5) && (
+                  <div className="flex items-center justify-center pt-2 text-[11px]">
+                    {friendsCollapsed ? (
+                      <button
+                        type="button"
+                        onClick={expandFriends}
+                        className="flex items-center gap-0.5 text-wechat-time/70 transition-colors hover:text-wechat-text"
+                      >
+                        展开全部
+                        <ChevronDown className="h-3 w-3" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={collapseFriends}
+                        className="flex items-center gap-0.5 text-wechat-time/70 transition-colors hover:text-wechat-text"
+                      >
+                        收起
+                        <ChevronUp className="h-3 w-3" />
+                      </button>
                     )}
-                  </ul>
+                  </div>
                 )}
               </>
             )}
@@ -860,8 +988,8 @@ export default function Sidebar({ owner }: SidebarProps) {
                 {!rssLoaded ? (
                   <div className="space-y-2">
                     {[...Array(3)].map((_, i) => (
-                      <div key={i} className="flex items-start gap-2.5 px-2 py-1.5">
-                        <div className="h-7 w-7 shrink-0 animate-pulse rounded-[5px] bg-wechat-bubble dark:bg-white/5" />
+                      <div key={i} className="flex items-start gap-3 py-2.5">
+                        <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-wechat-bubble dark:bg-white/5" />
                         <div className="flex-1 space-y-1.5">
                           <div className="h-3 w-2/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
@@ -870,26 +998,24 @@ export default function Sidebar({ owner }: SidebarProps) {
                     ))}
                   </div>
                 ) : rssArticles.length === 0 ? (
-                  <div className="py-4 text-center text-xs text-wechat-time">暂无友圈文章</div>
+                  <div className="py-6 text-center text-xs text-wechat-time">暂无友圈文章</div>
                 ) : (
-                  <ul className="space-y-1">
+                  <ul className="divide-y divide-black/[0.04] dark:divide-white/[0.06]">
                     {rssArticles.map((article) => (
                       <li key={article.id}>
                         <a
                           href={article.link}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="group flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-wechat-hover"
+                          className="group flex items-start gap-3 py-2.5"
                         >
-                          <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-[5px] bg-wechat-bubble">
-                            {/* 默认头像（底层），加载失败时自动显示 */}
+                          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-wechat-bubble dark:bg-white/5">
                             <div className="flex h-full w-full items-center justify-center">
-                              <Rss className="h-3.5 w-3.5 text-wechat-time" />
+                              <Rss className="h-4 w-4 text-wechat-time" />
                             </div>
-                            {/* 实际头像（上层），加载失败时隐藏 */}
-                            {(article.thumbnail || (article.source && resolveRssSourceAvatar(article.source, 56))) && (
+                            {(article.thumbnail || (article.source && resolveRssSourceAvatar(article.source, 72))) && (
                               <img
-                                src={article.thumbnail || resolveRssSourceAvatar(article.source!, 56)}
+                                src={article.thumbnail || resolveRssSourceAvatar(article.source!, 72)}
                                 alt={article.title}
                                 className="absolute inset-0 h-full w-full object-cover"
                                 onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -897,10 +1023,10 @@ export default function Sidebar({ owner }: SidebarProps) {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="line-clamp-2 text-[13px] font-medium leading-snug text-wechat-nickname">
+                            <p className="line-clamp-2 text-[13px] font-medium leading-[1.55] text-wechat-text transition-colors group-hover:text-wechat-nickname">
                               {article.title}
                             </p>
-                            <div className="mt-0.5 flex items-center gap-1 text-[10px] text-wechat-time">
+                            <div className="mt-1 flex items-center gap-1 text-[10px] text-wechat-time/80">
                               {article.source?.name && <span className="truncate">{article.source.name}</span>}
                               {article.source?.name && article.pubDate && <span>·</span>}
                               {article.pubDate && (
@@ -908,33 +1034,28 @@ export default function Sidebar({ owner }: SidebarProps) {
                               )}
                             </div>
                           </div>
-                          <ExternalLink className="mt-0.5 ml-1 h-3 w-3 shrink-0 text-wechat-time transition-colors group-hover:text-wechat-text" />
+                          
                         </a>
                       </li>
                     ))}
                     {rssLoadingMore &&
                       [...Array(2)].map((_, i) => (
-                        <li key={`rsk-${i}`} className="flex items-start gap-2.5 px-2 py-1.5">
-                          <div className="h-7 w-7 shrink-0 animate-pulse rounded-[5px] bg-wechat-bubble dark:bg-white/5" />
+                        <li key={`rsk-${i}`} className="flex items-start gap-3 py-2.5">
+                          <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-wechat-bubble dark:bg-white/5" />
                           <div className="flex-1 space-y-1.5">
                             <div className="h-3 w-2/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           </div>
                         </li>
                       ))}
-                    {rssHasMore && !rssLoadingMore && (
-                      <li className="mt-1">
-                        <button
-                          type="button"
-                          onClick={loadMoreRss}
-                          className="w-full rounded-lg py-2 text-center text-xs text-wechat-nickname transition-colors hover:bg-wechat-hover dark:hover:bg-white/5"
-                        >
-                          加载更多
-                        </button>
-                      </li>
-                    )}
                   </ul>
                 )}
+                {rssLoadingMore && (
+                  <div className="flex items-center justify-center py-3 text-[11px] text-wechat-time">
+                    <span className="animate-pulse">正在加载中...</span>
+                  </div>
+                )}
+                <div ref={rssSentinelRef} className="h-1" />
               </>
             )}
           </div>

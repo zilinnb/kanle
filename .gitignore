@@ -42,3 +42,6 @@ next-env.d.ts
 
 # font backups (original full-size fonts, kept locally for re-subsetting)
 /font-backups/
+
+# 阿里云 ESA 构建产物
+/esa-assets

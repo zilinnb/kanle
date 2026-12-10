@@ -1,5 +1,9 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
+import { useProgressiveList } from "@/lib/use-infinite-list";
+
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -34,6 +38,11 @@ interface FriendLink {
   desc: string;
   email: string;
   avatar: string;
+  category: string;
+  isVisible: boolean;
+  isOnline?: boolean | null;
+  lastCheckedAt?: string | null;
+  offlineSince?: string | null;
 }
 
 interface FormState {
@@ -41,9 +50,11 @@ interface FormState {
   url: string;
   desc: string;
   avatar: string;
+  category: string;
+  isVisible: boolean;
 }
 
-const EMPTY_FORM: FormState = { name: "", url: "", desc: "", avatar: "" };
+const EMPTY_FORM: FormState = { name: "", url: "", desc: "", avatar: "", category: "", isVisible: true };
 
 /**
  * 解析友链头像输入为最终 URL：
@@ -67,6 +78,11 @@ function resolveFriendAvatar(link: { avatar?: string; email?: string }, size = 9
 export default function AdminFriends() {
   const router = useRouter();
   const [links, setLinks] = useState<FriendLink[]>([]);
+  const {
+    visibleItems: visibleLinks,
+    hasMore: hasMoreLinks,
+    loadMore: loadMoreLinks,
+  } = useProgressiveList(links, 20);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -116,7 +132,7 @@ export default function AdminFriends() {
   const startEdit = (link: FriendLink) => {
     // avatar 优先；为空时回退到 email（旧数据兼容）
     const avatarValue = (link.avatar || "").trim() || (link.email || "").trim();
-    setForm({ name: link.name, url: link.url, desc: link.desc, avatar: avatarValue });
+    setForm({ name: link.name, url: link.url, desc: link.desc, avatar: avatarValue, category: link.category || "", isVisible: link.isVisible !== false });
     setEditingId(link.id);
     setShowForm(true);
   };
@@ -170,11 +186,7 @@ export default function AdminFriends() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   return (
@@ -253,6 +265,31 @@ export default function AdminFriends() {
                 placeholder="https://example.com"
               />
             </div>
+          </div>
+
+          <div className="mt-4">
+            <label className="mb-1.5 block text-xs font-medium text-adm-text-secondary">
+              分类（选填）
+            </label>
+            <input
+              type="text"
+              list="friend-category-options"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="w-full rounded-xl border border-adm-border bg-adm-input px-3 py-2.5 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:bg-adm-input-focus focus:outline-none focus:ring-1 focus:ring-adm-text-secondary"
+              placeholder="例如：技术、生活、推荐；留空归入其他"
+              maxLength={50}
+            />
+            <datalist id="friend-category-options">
+              {Array.from(new Set(links.map((link) => (link.category || "").trim()).filter(Boolean))).map(
+                (category) => (
+                  <option key={category} value={category} />
+                )
+              )}
+            </datalist>
+            <p className="mt-1.5 text-[11px] text-adm-text-tertiary">
+              前台会按分类分组展示，分类可展开/收起；留空显示在「其他」。
+            </p>
           </div>
 
           {/* 头像：支持三种方式（上传 / 邮箱 / 图片链接） */}
@@ -402,6 +439,19 @@ export default function AdminFriends() {
             />
           </div>
 
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-adm-border bg-adm-input px-3 py-2.5">
+            <input
+              type="checkbox"
+              id="friendIsVisible"
+              checked={form.isVisible}
+              onChange={(e) => setForm({ ...form, isVisible: e.target.checked })}
+              className="h-4 w-4 rounded border-adm-border text-adm-primary focus:ring-adm-primary"
+            />
+            <label htmlFor="friendIsVisible" className="text-sm text-adm-text">
+              在前台展示这个友链
+            </label>
+          </div>
+
           <div className="mt-5 flex gap-2">
             <button
               type="submit"
@@ -432,7 +482,7 @@ export default function AdminFriends() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <div
               key={link.id}
               className="flex items-center gap-3 rounded-xl border border-adm-border bg-adm-card p-4 transition-colors hover:border-adm-text-tertiary"
@@ -455,9 +505,37 @@ export default function AdminFriends() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-adm-text">
-                  {link.name}
-                </p>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      link.isOnline === true
+                        ? "bg-green-500"
+                        : link.isOnline === false
+                        ? "bg-red-500"
+                        : "bg-gray-300"
+                    }`}
+                    title={
+                      link.isOnline === true
+                        ? "在线"
+                        : link.isOnline === false
+                        ? "离线"
+                        : "未检测"
+                    }
+                  />
+                  <p className="truncate text-sm font-medium text-adm-text">
+                    {link.name}
+                  </p>
+                  {!link.isVisible && (
+                    <span className="shrink-0 rounded-full bg-adm-danger-bg px-1.5 py-0.5 text-[10px] text-adm-danger">
+                      隐藏
+                    </span>
+                  )}
+                  {link.category && (
+                    <span className="shrink-0 rounded-full bg-adm-input px-1.5 py-0.5 text-[10px] text-adm-text-tertiary">
+                      {link.category}
+                    </span>
+                  )}
+                </div>
                 {link.desc && (
                   <p className="truncate text-xs text-adm-text-tertiary">{link.desc}</p>
                 )}
@@ -472,6 +550,20 @@ export default function AdminFriends() {
                 </a>
               </div>
               <div className="flex shrink-0 gap-1">
+                <button
+                  onClick={async () => {
+                    await apiFetch(`/friends/${link.id}`, {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ isVisible: !link.isVisible }),
+                    });
+                    fetchLinks();
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-adm-text-tertiary transition-colors hover:bg-adm-card-hover hover:text-adm-text-secondary"
+                  title={link.isVisible ? "隐藏" : "展示"}
+                >
+                  {link.isVisible ? "隐" : "显"}
+                </button>
                 <button
                   onClick={() => startEdit(link)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-adm-text-tertiary transition-colors hover:bg-adm-card-hover hover:text-adm-text-secondary"
@@ -489,6 +581,12 @@ export default function AdminFriends() {
           ))}
         </div>
       )}
+
+      <InfiniteScrollSentinel
+        hasMore={hasMoreLinks}
+        loading={false}
+        onLoadMore={loadMoreLinks}
+      />
 
       <ConfirmDialog
         open={!!confirmDeleteId}

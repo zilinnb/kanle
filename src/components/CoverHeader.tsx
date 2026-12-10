@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Volume2, VolumeX } from "lucide-react";
@@ -43,8 +43,8 @@ function isVideoUrl(url: string): boolean {
 }
 
 export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeaderProps) {
-  const [scrollY, setScrollY] = useState(0);
   const [isDesktop, setIsDesktop] = useState(false);
+  const coverRef = useRef<HTMLElement>(null);
 
   // 所有封面图转为绝对 URL
   const allCovers = (coverUrls && coverUrls.length > 0 ? coverUrls : [user.cover])
@@ -52,9 +52,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     .map(unwrapVideoProxy)
     .filter(Boolean);
 
-  // 可见背景索引：-1 表示还没选好；本次页面加载内固定，不再自动轮换
-  const [visibleIdx, setVisibleIdx] = useState(-1);
-  const [mediaLoaded, setMediaLoaded] = useState(false);
+  // 客户端跳转时直接复用上一页封面，避免先空白再加载。
+  const initialCoverIdx =
+    allCovers.length === 0
+      ? -1
+      : cachedCoverIdx >= 0 && cachedCoverIdx < allCovers.length
+        ? cachedCoverIdx
+        : 0;
+  const [visibleIdx, setVisibleIdx] = useState(initialCoverIdx);
+  const [mediaLoaded, setMediaLoaded] = useState(allCovers.length > 0);
   const coverVideoRef = useRef<HTMLVideoElement>(null);
   const coverFocusOwnerRef = useRef({});
   const videoProxyMode = useSiteSettings((s) => s.videoProxyMode);
@@ -97,7 +103,6 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
     }
     cachedCoverIdx = idx;
     setVisibleIdx(idx);
-    setMediaLoaded(false);
     setVideoMuted(true);
     setCoverVideoPlaying(false);
   }, [coverKey]);
@@ -170,7 +175,15 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        setScrollY(Math.max(root?.scrollTop || 0, window.scrollY || 0));
+        if (!isDesktop) return;
+        // 直接写 DOM transform，避免滚动时 setState 导致整个封面区域每帧重渲染
+        const y = Math.max(root?.scrollTop || 0, window.scrollY || 0);
+        const parallax = Math.min(y * 0.3, MAX_PARALLAX);
+        const container = coverRef.current;
+        if (!container) return;
+        container.querySelectorAll<HTMLElement>("[data-cover-parallax]").forEach((el) => {
+          el.style.transform = `translate3d(0, ${parallax}px, 0) scale(1.25)`;
+        });
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -184,7 +197,6 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   }, [isDesktop]);
 
   const avatarSrc = resolveAvatar(user.avatar, user.email || "", 200);
-  const parallax = isDesktop ? Math.min(scrollY * 0.3, MAX_PARALLAX) : 0;
   const activeCover = visibleIdx >= 0 ? allCovers[visibleIdx] || "" : "";
   const activeIsVideo = isVideoUrl(activeCover);
   const coverSource = backgroundVideoSources[activeCover] || "";
@@ -246,7 +258,12 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
   }, [activeCover, activeIsVideo, playbackCover]);
 
   return (
-    <header className="w-full" data-cover-header>
+    <header
+      ref={coverRef}
+      className="w-full"
+      data-cover-header
+      style={{ viewTransitionName: "profile-cover" } as CSSProperties}
+    >
       {/* Cover image container is the positioning boundary */}
       <div className="relative h-[335px] w-full sm:h-[300px] md:h-[340px]">
         {/* Image clipping layer: overflow-hidden only clips the cover image,
@@ -255,10 +272,12 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
           {activeCover && (activeIsVideo ? (
             <video
               ref={coverVideoRef}
+              data-cover-parallax
               key={activeCover}
               poster={posterCover || undefined}
               autoPlay
               muted={videoMuted}
+              draggable={false}
               loop
               playsInline
               preload="auto"
@@ -267,35 +286,31 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
               onPlay={() => setCoverVideoPlaying(true)}
               onPause={() => setCoverVideoPlaying(false)}
               onError={handleCoverVideoError}
-              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
-                mediaLoaded ? "opacity-100" : "opacity-0"
+              className={`absolute inset-0 h-full w-full object-cover will-change-transform transition-opacity duration-700 ease-out ${
+                "opacity-100"
               }`}
-              style={
-                isDesktop
-                  ? { transform: `translate3d(0, ${parallax}px, 0) scale(1.25)` }
-                  : undefined
-              }
+              style={isDesktop ? { transform: "translate3d(0, 0px, 0) scale(1.25)" } : undefined}
             />
           ) : (
-            <Image
-              key={activeCover}
-              src={activeCover}
-              alt="朋友圈封面"
-              fill
-              priority
-              onLoad={() => setMediaLoaded(true)}
-              onError={() => setMediaLoaded(true)}
-              className={`object-cover transition-opacity duration-700 ease-out ${
-                mediaLoaded ? "opacity-100" : "opacity-0"
-              }`}
-              style={
-                isDesktop
-                  ? { transform: `translate3d(0, ${parallax}px, 0) scale(1.25)` }
-                  : undefined
-              }
-              sizes="(max-width: 768px) 100vw, 600px"
-              unoptimized={isCdnUrl(activeCover)}
-            />
+            <div
+              data-cover-parallax
+              className="absolute inset-0 will-change-transform"
+              style={isDesktop ? { transform: "translate3d(0, 0px, 0) scale(1.25)" } : undefined}
+            >
+              <Image
+                key={activeCover}
+                src={activeCover}
+                alt="朋友圈封面"
+                draggable={false}
+                fill
+                priority
+                onLoad={() => setMediaLoaded(true)}
+                onError={() => setMediaLoaded(true)}
+                className="object-cover transition-opacity duration-700 ease-out"
+                sizes="(max-width: 768px) 100vw, 600px"
+                unoptimized={isCdnUrl(activeCover)}
+              />
+            </div>
           ))}
 
           {/* 背景视频加载：全黑呼吸，首帧就绪后缓慢露出 */}
@@ -353,14 +368,14 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
                 <span className="mb-1 text-lg font-medium text-white drop-shadow md:text-xl">
                   {user.nickname}
                 </span>
-                <div data-cover-avatar className="relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
+                <div data-cover-avatar className="route-breathe-profile relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
                   <Image
                     src={avatarSrc}
                     alt={user.nickname}
                     fill
                     className="object-cover"
                     sizes="88px"
-                    unoptimized={avatarSrc.endsWith(".svg") || isCdnUrl(avatarSrc)}
+                    unoptimized
                   />
                 </div>
               </Link>
@@ -369,14 +384,14 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
                 <span className="mb-1 text-lg font-medium text-white drop-shadow md:text-xl">
                   {user.nickname}
                 </span>
-                <div data-cover-avatar className="relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
+                <div data-cover-avatar className="route-breathe-profile relative h-[56px] w-[56px] shrink-0 translate-y-[42%] overflow-hidden rounded-[5px] sm:h-[60px] sm:w-[60px] md:h-[64px] md:w-[64px]">
                   <Image
                     src={avatarSrc}
                     alt={user.nickname}
                     fill
                     className="object-cover"
                     sizes="88px"
-                    unoptimized={avatarSrc.endsWith(".svg") || isCdnUrl(avatarSrc)}
+                    unoptimized
                   />
                 </div>
               </>
@@ -386,7 +401,7 @@ export default function CoverHeader({ user, avatarHref, coverUrls }: CoverHeader
       </div>
 
       {/* Bio - sits just below the avatar that extends into the body */}
-      <div className="mx-auto flex max-w-[600px] justify-end px-4 pb-2 pt-6 text-xs text-wechat-time sm:px-5 sm:pt-7 md:px-6 md:pb-3 md:pt-8">
+      <div className="route-breathe-profile mx-auto flex max-w-[600px] justify-end px-4 pb-2 pt-6 text-xs text-wechat-time sm:px-5 sm:pt-7 md:px-6 md:pb-3 md:pt-8">
         <span className="max-w-[80%] truncate text-right">{user.bio}</span>
       </div>
     </header>

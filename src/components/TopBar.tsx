@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   User,
   UserRound,
-  Contact,
   Play,
   Pause,
   SkipBack,
@@ -36,8 +35,14 @@ import {
   Megaphone,
   Library,
   Check,
+  CheckCircle2,
+  XCircle,
+  Search,
+  Loader2,
   MoreVertical,
   Rss,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { cravatarUrl } from "@/lib/avatar";
 import { getGlobalAudio } from "@/lib/global-audio";
@@ -47,6 +52,8 @@ import { isLivePhoto, getImageSrc } from "@/lib/post-image";
 import { uploadImage, toHttps } from "@/lib/upload";
 import { getImageUrl, useSiteSettings } from "@/lib/site-settings-store";
 import { useExitAnimation } from "@/lib/use-exit-animation";
+import { groupFriendLinks, shuffleFriendLinks } from "@/lib/friend-links";
+import FriendCategoryHeader from "@/components/FriendCategoryHeader";
 import RichTextEditor from "./RichTextEditor";
 import LazyImage from "./LazyImage";
 import LocationPicker from "./LocationPicker";
@@ -57,6 +64,7 @@ import DoubanPicker from "./DoubanPicker";
 import DoubanEmbedCard from "./article/DoubanEmbedCard";
 import DoubanSidebar from "./DoubanSidebar";
 import { getApiUrl } from "@/lib/api-fetch";
+import { consumePlayerRect } from "@/lib/route-motion";
 
 const API_URL = getApiUrl();
 const AUDIO_BASE = API_URL.replace("/api", "");
@@ -93,11 +101,13 @@ interface TopBarProps {
 
 interface FriendLink {
   id: string;
+  isOnline?: boolean | null;
   name: string;
   url: string;
   desc: string;
   email: string;
   avatar: string;
+  category?: string;
 }
 
 interface RssArticleItem {
@@ -149,9 +159,37 @@ export interface LoggedInUser {
 
 export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   const router = useRouter();
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [bgAlpha, setBgAlpha] = useState(0);
+
+  // 从上一页记录的位置平移播放器，不冻结背景，不使用 View Transition
+  useLayoutEffect(() => {
+    const pending = consumePlayerRect();
+    if (!pending) return;
+    const player = document.querySelector<HTMLElement>("[data-music-player]");
+    if (!player) return;
+    const rect = player.getBoundingClientRect();
+    const dx = pending.left - rect.left;
+    const dy = pending.top - rect.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    player.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+  }, []);
+
+  const [frosted, setFrosted] = useState(false);
+  const frostedRef = useRef(false);
+  const topbarSurfaceRef = useRef<HTMLDivElement>(null);
   const [showFriends, setShowFriends] = useState(false);
+  const [friendsIconAnim, setFriendsIconAnim] = useState(false);
+  const friendsIconTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (friendsIconTimer.current) clearTimeout(friendsIconTimer.current);
+    };
+  }, []);
   const [friendsTab, setFriendsTab] = useState<"friends" | "douban" | "rss">("friends");
   const friendsAnim = useExitAnimation(() => setShowFriends(false), 250);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -200,6 +238,17 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   const [friendsHasMore, setFriendsHasMore] = useState(false);
   const [friendsLoadingMore, setFriendsLoadingMore] = useState(false);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [collapsedFriendCategories, setCollapsedFriendCategories] = useState<Set<string>>(new Set());
+  const friendGroups = useMemo(() => groupFriendLinks(friendLinks), [friendLinks]);
+  const friendCategoriesInitializedRef = useRef(false);
+  useEffect(() => {
+    if (friendCategoriesInitializedRef.current || friendGroups.length === 0) return;
+    friendCategoriesInitializedRef.current = true;
+    // 默认只展开第一个分类，其余分类保持收纳，避免侧栏被一长串友链撑大
+    if (friendGroups.length > 1) {
+      setCollapsedFriendCategories(new Set(friendGroups.slice(1).map((group) => group.category)));
+    }
+  }, [friendGroups]);
   const friendsSentinelRef = useRef<HTMLDivElement>(null);
   const friendsLoadingRef = useRef(false);
 
@@ -218,10 +267,10 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
 
   // Fetch friend links + douban existence check（音乐数据由 GlobalMusicManager 全局管理）
   useEffect(() => {
-    fetch(`${API_URL}/friends`)
+    fetch(`${API_URL}/friends?_=${Date.now()}`)
       .then((res) => (res.ok ? res.json() : { data: [], pagination: { hasMore: false } }))
       .then((data: { data: FriendLink[]; pagination?: { hasMore: boolean } }) => {
-        setFriendLinks(data.data || []);
+        setFriendLinks(shuffleFriendLinks(data.data || []));
         setFriendsHasMore(false);
       })
       .catch(() => {})
@@ -285,7 +334,7 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
 
   // 友圈（RSS）首次加载 — 弹窗打开时触发
   const loadRssFirst = useCallback(async () => {
-    if (rssLoaded) return;
+    // 每次打开友圈都刷新第一页，避免新文章被 rssLoaded 缓存挡住。
     try {
       const res = await fetch(`${API_URL}/rss/articles?page=1&limit=20`);
       const data = await res.json();
@@ -299,7 +348,7 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
     } finally {
       setRssLoaded(true);
     }
-  }, [rssLoaded]);
+  }, []);
 
   // 友圈分页：加载更多
   const loadMoreRss = useCallback(async () => {
@@ -364,14 +413,9 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        const y = Math.max(root?.scrollTop || 0, window.scrollY || 0);
-        const refHeight = coverHeightRef.current;
-        setScrollProgress(Math.min(1, Math.max(0, y / refHeight)));
-
         // Background opacity based on avatar position relative to top bar.
-        // Fades in as the top bar starts covering the avatar, fully opaque
-        // once the avatar is completely hidden behind the bar.
-        // Mobile: advance 120px so bg appears earlier
+        // 用 DOM CSS 变量更新渐变，避免滚动时每帧 setState 触发整个 TopBar 重渲染。
+        let nextAlpha = 0;
         const avatar = document.querySelector("[data-cover-avatar]") as HTMLElement | null;
         const topbar = document.querySelector("[data-topbar]") as HTMLElement | null;
         if (avatar && topbar) {
@@ -382,12 +426,19 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
           const fadeStart = topbarBottom + advance;
           const fadeEnd = topbarBottom - avatarRect.height;
           if (avatarRect.top >= fadeStart) {
-            setBgAlpha(0);
+            nextAlpha = 0;
           } else if (avatarRect.top <= fadeEnd) {
-            setBgAlpha(1);
+            nextAlpha = 1;
           } else {
-            setBgAlpha(1 - (avatarRect.top - fadeEnd) / (fadeStart - fadeEnd));
+            nextAlpha = 1 - (avatarRect.top - fadeEnd) / (fadeStart - fadeEnd);
           }
+        }
+        const surface = topbarSurfaceRef.current;
+        if (surface) surface.style.setProperty("--topbar-bg-alpha", String(nextAlpha));
+        const nextFrosted = nextAlpha > 0.5;
+        if (nextFrosted !== frostedRef.current) {
+          frostedRef.current = nextFrosted;
+          setFrosted(nextFrosted);
         }
       });
     };
@@ -497,7 +548,6 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
   // position in the scroll handler above). Fades in exactly when the top
   // bar starts covering the avatar — works identically on mobile & desktop.
   const blur = "0px";
-  const frosted = bgAlpha > 0.5;
 
   // Icon color helper
   const iconClass = frosted
@@ -513,18 +563,26 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
         {/* Inner card-width container — solid floating card fixed at top-6.
             No spacer, no mask — the 24px gap above is just the page background. */}
         <div
-          className={`pointer-events-auto topbar-surface flex h-12 w-full items-center justify-between px-4 sm:px-5 md:px-6 transition-all duration-300 md:rounded-t-2xl ${
+          ref={topbarSurfaceRef}
+          className={`pointer-events-auto topbar-surface select-none flex h-12 w-full items-center justify-between px-4 sm:px-5 md:px-6 transition-all duration-300 md:rounded-t-2xl ${
             frosted
               ? "md:shadow-[0_4px_20px_-8px_rgba(0,0,0,0.12)] md:border md:border-wechat-border"
               : "md:border md:border-transparent"
           }`}
           style={{
-            "--topbar-bg-alpha": bgAlpha,
             "--topbar-blur": blur,
           } as React.CSSProperties}
+          onMouseDown={(e) => {
+            // 第二次按下时阻止浏览器默认的文本/图片双击选择
+            if (e.detail > 1 && !(e.target as HTMLElement).closest("button")) {
+              e.preventDefault();
+            }
+          }}
           onDoubleClick={(e) => {
             // 双击顶栏空白区域返回顶部（双击按钮不触发）
             if ((e.target as HTMLElement).closest("button")) return;
+            e.preventDefault();
+            window.getSelection()?.removeAllRanges();
             const root = document.getElementById("scroll-root");
             if (root && root.scrollTop > 0) {
               root.scrollTo({ top: 0, behavior: "smooth" });
@@ -536,7 +594,10 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
           {/* Left: music player + lyric (mobile: full width, desktop: same) */}
           {/* 后端未配置歌单时隐藏整个音乐区域（activePostMusic 仍可接管播放） */}
           {(!musicLoaded || musicUrl || playlist.length > 0 || activePostMusic) && (
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div
+            className="flex min-w-0 items-center gap-1.5"
+            data-music-player
+          >
             {/* Music player + lyric */}
             {!musicLoaded || switching ? (
               // 骨架占位：脉冲动画，避免"加载中"文字闪烁
@@ -633,17 +694,49 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
           </div>
           )}
 
-          {/* Right: friends + publish/login */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* Right: friends + publish/login — ml-auto 保证无音乐时也贴右侧 */}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {/* 友链按钮：移动端显示，桌面端用 Sidebar 中的友链/友圈切换 */}
             {((!friendsLoaded || !doubanLoaded) || friendLinks.length > 0 || hasDouban) && (
             <button
               type="button"
-              onClick={() => { setFriendsTab(friendLinks.length === 0 && hasDouban ? "douban" : "friends"); setShowUserMenu(false); setShowFriends(true); }}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors md:hidden ${iconClass}`}
+              onClick={() => {
+                if (friendsIconTimer.current) clearTimeout(friendsIconTimer.current);
+                setFriendsIconAnim(false);
+                requestAnimationFrame(() => setFriendsIconAnim(true));
+                friendsIconTimer.current = setTimeout(() => setFriendsIconAnim(false), 900);
+                // 立即打开面板，图标动效在底层播放，不阻塞交互
+                setFriendsTab(friendLinks.length === 0 && hasDouban ? "douban" : "friends");
+                setShowUserMenu(false);
+                setShowFriends(true);
+              }}
+              className={`friends-icon-button flex h-8 w-8 items-center justify-center rounded-full transition-colors md:hidden ${iconClass} ${
+                friendsIconAnim ? "friends-icon-button--tap" : ""
+              }`}
               aria-label="友链"
+              aria-expanded={showFriends}
             >
-              <Contact className="h-[18px] w-[18px]" />
+              <svg
+                viewBox="0 0 1024 1024"
+                className="friends-icon-svg h-[18px] w-[18px]"
+                aria-hidden="true"
+              >
+                <path
+                  className="friends-icon-bar friends-icon-bar-1"
+                  fill="currentColor"
+                  d="M256 170.666667a42.666667 42.666667 0 0 0-42.666667 42.666666 42.666667 42.666667 0 0 0 42.666667 42.666667h512a42.666667 42.666667 0 0 0 42.666667-42.666667 42.666667 42.666667 0 0 0-42.666667-42.666666z"
+                />
+                <path
+                  className="friends-icon-bar friends-icon-bar-2"
+                  fill="currentColor"
+                  d="M170.666667 469.333333a42.666667 42.666667 0 0 0-42.666667 42.666667 42.666667 42.666667 0 0 0 42.666667 42.666667h426.666666a42.666667 42.666667 0 0 0 42.666667-42.666667 42.666667 42.666667 0 0 0-42.666667-42.666667z"
+                />
+                <path
+                  className="friends-icon-bar friends-icon-bar-3"
+                  fill="currentColor"
+                  d="M512 768a42.666667 42.666667 0 0 0-42.666667 42.666667 42.666667 42.666667 0 0 0 42.666667 42.666666h341.333333a42.666667 42.666667 0 0 0 42.666667-42.666666 42.666667 42.666667 0 0 0-42.666667-42.666667z"
+                />
+              </svg>
             </button>
             )}
 
@@ -704,46 +797,45 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
           onClick={friendsAnim.handleClose}
         >
           <div
-            className={`flex h-[100dvh] w-full max-w-[520px] flex-col bg-wechat-white pt-[env(safe-area-inset-top)] md:h-auto md:rounded-2xl md:pt-0 md:shadow-xl dark:bg-[#232328] ${friendsAnim.closing ? "animate-sheet-to-top md:animate-modal-out" : "animate-sheet-from-top md:animate-modal-in"}`}
+            className={`friend-panel-sheet flex h-full w-full max-w-[520px] flex-col bg-wechat-white md:h-auto md:rounded-2xl md:shadow-xl dark:bg-[#232328] ${friendsAnim.closing ? "animate-sheet-to-top md:animate-modal-out" : "animate-sheet-from-top md:animate-modal-in"}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Tab 切换：友链 / 友圈 / 影单 + 三点菜单 */}
-            <div className="flex shrink-0 items-center gap-1 border-b border-wechat-border px-3 py-2 dark:border-white/10">
-              {/* 胶囊式 tab */}
-              <div className="flex gap-1">
+            <div className="flex shrink-0 items-center border-b border-black/[0.045] px-4 dark:border-white/[0.07]">
+              {/* 轻量文字 tab：和影单卡片保持同一套细线语言 */}
+              <div className="flex items-center gap-6">
                 <button
                   onClick={() => setFriendsTab("friends")}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`relative -mb-px border-b-2 pb-3 pt-3 text-[13px] font-medium transition-colors ${
                     friendsTab === "friends"
-                      ? "bg-wechat-text text-wechat-white dark:bg-white dark:text-black"
-                      : "bg-wechat-bubble text-wechat-time hover:text-wechat-text dark:bg-white/5"
+                      ? "border-wechat-text text-wechat-text"
+                      : "border-transparent text-wechat-time hover:text-wechat-text"
                   }`}
                 >
                   友链
                 </button>
-                {/* 友圈 tab */}
                 <button
                   onClick={() => setFriendsTab("rss")}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`relative -mb-px border-b-2 pb-3 pt-3 text-[13px] font-medium transition-colors ${
                     friendsTab === "rss"
-                      ? "bg-wechat-text text-wechat-white dark:bg-white dark:text-black"
-                      : "bg-wechat-bubble text-wechat-time hover:text-wechat-text dark:bg-white/5"
+                      ? "border-wechat-text text-wechat-text"
+                      : "border-transparent text-wechat-time hover:text-wechat-text"
                   }`}
                 >
                   友圈
                 </button>
                 {/* 影单 tab：没有豆瓣数据时隐藏（加载中仍显示以避免闪烁） */}
                 {(hasDouban || !doubanLoaded) && (
-                <button
-                  onClick={() => setFriendsTab("douban")}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                    friendsTab === "douban"
-                      ? "bg-wechat-text text-wechat-white dark:bg-white dark:text-black"
-                      : "bg-wechat-bubble text-wechat-time hover:text-wechat-text dark:bg-white/5"
-                  }`}
-                >
-                  影单
-                </button>
+                  <button
+                    onClick={() => setFriendsTab("douban")}
+                    className={`relative -mb-px border-b-2 pb-3 pt-3 text-[13px] font-medium transition-colors ${
+                      friendsTab === "douban"
+                        ? "border-wechat-text text-wechat-text"
+                        : "border-transparent text-wechat-time hover:text-wechat-text"
+                    }`}
+                  >
+                    影单
+                  </button>
                 )}
               </div>
               <div className="ml-auto flex items-center gap-0.5">
@@ -811,15 +903,15 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
             </div>
 
             {/* Content */}
-            <div key={friendsTab} className="animate-content-fade-in flex-1 overflow-y-auto px-2 pb-2 md:max-h-[80vh]">
+            <div key={friendsTab} className={`animate-content-fade-in flex-1 overflow-y-auto px-4 pb-4 md:max-h-[80vh] ${friendsTab === "douban" ? "pt-0" : "pt-2"}`}>
               {friendsTab === "friends" ? (
                 <>
                   {!friendsLoaded ? (
                     <div className="space-y-1">
                       {[...Array(5)].map((_, i) => (
-                        <div key={i} className="flex items-center gap-3 rounded-lg px-2 py-2.5">
-                          <div className="h-10 w-10 shrink-0 animate-pulse rounded-[8px] bg-wechat-bubble dark:bg-white/5" />
-                          <div className="flex-1 space-y-1.5">
+                        <div key={i} className="flex items-center gap-3 py-3">
+                          <div className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-wechat-bubble dark:bg-white/5" />
+                          <div className="flex-1 space-y-2">
                             <div className="h-3.5 w-1/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           </div>
@@ -827,53 +919,98 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                       ))}
                     </div>
                   ) : friendLinks.length === 0 ? (
-                    <div className="py-8 text-center text-sm text-wechat-time">暂无友情链接</div>
+                    <div className="py-10 text-center text-sm text-wechat-time">暂无友情链接</div>
                   ) : (
-                    <ul>
-                      {friendLinks.map((link) => (
-                        <li key={link.id}>
-                          <a
-                            href={link.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-wechat-hover"
-                          >
-                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-[8px] bg-wechat-bubble">
-                              {resolveFriendAvatar(link, 80) ? (
-                                <LazyImage
-                                  src={resolveFriendAvatar(link, 80)}
-                                  alt={link.name}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center">
-                                  <BookUser className="h-4 w-4 text-wechat-time" />
-                                </div>
-                              )}
+                    <div className="space-y-1">
+                      {friendGroups.map((group) => {
+                        const collapsed = collapsedFriendCategories.has(group.category);
+                        const showHeader = friendGroups.length > 1 || group.category !== "其他";
+                        return (
+                          <section key={group.category}>
+                            {showHeader && (
+                              <FriendCategoryHeader
+                                category={group.category}
+                                count={group.links.length}
+                                expanded={!collapsed}
+                                onToggle={() =>
+                                  setCollapsedFriendCategories((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(group.category)) next.delete(group.category);
+                                    else next.add(group.category);
+                                    return next;
+                                  })
+                                }
+                              />
+                            )}
+                            <div
+                              className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                                collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
+                              }`}
+                            >
+                              <div className="overflow-hidden">
+                                <ul className="divide-y divide-black/[0.04] dark:divide-white/[0.06]">
+                                  {group.links.map((link) => (
+                                    <li key={link.id}>
+                                      <a
+                                        href={link.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="group flex items-center gap-3 py-3 pl-2"
+                                      >
+                                        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-wechat-bubble dark:bg-white/5">
+                                          {resolveFriendAvatar(link, 88) ? (
+                                            <LazyImage
+                                              src={resolveFriendAvatar(link, 88)}
+                                              alt={link.name}
+                                              className="h-full w-full object-cover"
+                                            />
+                                          ) : (
+                                            <div className="flex h-full w-full items-center justify-center">
+                                              <BookUser className="h-4 w-4 text-wechat-time" />
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                          <p className="truncate text-[14px] font-medium text-wechat-text transition-colors group-hover:text-wechat-nickname">
+                                            {link.name}
+                                          </p>
+                                          {link.desc && (
+                                            <p className="mt-0.5 truncate text-[11px] text-wechat-time">{link.desc}</p>
+                                          )}
+                                        </div>
+                                        {link.isOnline === false ? (
+  <WifiOff className="h-3.5 w-3.5 shrink-0 text-wechat-time" aria-label="WiFi 离线" />
+) : (
+  <Wifi
+    className={`h-3.5 w-3.5 shrink-0 text-wechat-time ${link.isOnline === true ? "" : "opacity-30"}`}
+    aria-label={link.isOnline === true ? "WiFi 在线" : "WiFi 未检测"}
+  />
+)}
+                                      </a>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[14px] font-medium text-wechat-nickname">
-                                {link.name}
-                              </p>
-                              {link.desc && (
-                                <p className="truncate text-xs text-wechat-time">{link.desc}</p>
-                              )}
-                            </div>
-                            <ExternalLink className="h-4 w-4 shrink-0 text-wechat-time" />
-                          </a>
-                        </li>
-                      ))}
+                          </section>
+                        );
+                      })}
                       {friendsLoadingMore &&
                         [...Array(3)].map((_, i) => (
-                          <li key={`fsk-${i}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5">
-                            <div className="h-10 w-10 shrink-0 animate-pulse rounded-[8px] bg-wechat-bubble dark:bg-white/5" />
-                            <div className="flex-1 space-y-1.5">
+                          <div key={`fsk-${i}`} className="flex items-center gap-3 py-3 pl-2">
+                            <div className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-wechat-bubble dark:bg-white/5" />
+                            <div className="flex-1 space-y-2">
                               <div className="h-3.5 w-1/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                               <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             </div>
-                          </li>
+                          </div>
                         ))}
-                    </ul>
+                    </div>
+                  )}
+                  {friendsLoadingMore && (
+                    <div className="py-2 text-center text-[11px] text-wechat-time">
+                      <span className="animate-pulse">正在加载中...</span>
+                    </div>
                   )}
                   <div ref={friendsSentinelRef} className="h-1" />
                 </>
@@ -882,9 +1019,9 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                   {!rssLoaded ? (
                     <div className="space-y-1">
                       {[...Array(5)].map((_, i) => (
-                        <div key={i} className="flex items-start gap-3 rounded-lg px-2 py-2.5">
-                          <div className="h-10 w-10 shrink-0 animate-pulse rounded-[8px] bg-wechat-bubble dark:bg-white/5" />
-                          <div className="flex-1 space-y-1.5">
+                        <div key={i} className="flex items-start gap-3 py-3">
+                          <div className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-wechat-bubble dark:bg-white/5" />
+                          <div className="flex-1 space-y-2">
                             <div className="h-3.5 w-2/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                           </div>
@@ -892,26 +1029,24 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                       ))}
                     </div>
                   ) : rssArticles.length === 0 ? (
-                    <div className="py-8 text-center text-sm text-wechat-time">暂无友圈文章</div>
+                    <div className="py-10 text-center text-sm text-wechat-time">暂无友圈文章</div>
                   ) : (
-                    <ul>
+                    <ul className="divide-y divide-black/[0.04] dark:divide-white/[0.06]">
                       {rssArticles.map((article) => (
                         <li key={article.id}>
                           <a
                             href={article.link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-wechat-hover"
+                            className="group flex items-start gap-3 py-3"
                           >
-                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-[8px] bg-wechat-bubble">
-                              {/* 默认头像（底层），加载失败时自动显示 */}
+                            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-wechat-bubble dark:bg-white/5">
                               <div className="flex h-full w-full items-center justify-center">
                                 <Rss className="h-4 w-4 text-wechat-time" />
                               </div>
-                              {/* 实际头像（上层），加载失败时隐藏 */}
-                              {(article.thumbnail || (article.source && resolveRssSourceAvatar(article.source, 80))) && (
+                              {(article.thumbnail || (article.source && resolveRssSourceAvatar(article.source, 88))) && (
                                 <img
-                                  src={article.thumbnail || resolveRssSourceAvatar(article.source!, 80)}
+                                  src={article.thumbnail || resolveRssSourceAvatar(article.source!, 88)}
                                   alt={article.title}
                                   className="absolute inset-0 h-full w-full object-cover"
                                   onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -919,13 +1054,13 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="line-clamp-2 text-[14px] font-medium leading-snug text-wechat-nickname">
+                              <p className="line-clamp-2 text-[14px] font-medium leading-[1.55] text-wechat-text transition-colors group-hover:text-wechat-nickname">
                                 {article.title}
                               </p>
                               {article.desc && (
-                                <p className="mt-0.5 line-clamp-1 text-xs text-wechat-time">{article.desc}</p>
+                                <p className="mt-1 line-clamp-1 text-[11px] text-wechat-time">{article.desc}</p>
                               )}
-                              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-wechat-time">
+                              <div className="mt-1 flex items-center gap-1 text-[11px] text-wechat-time/80">
                                 {article.source?.name && <span className="truncate">{article.source.name}</span>}
                                 {article.source?.name && article.pubDate && <span>·</span>}
                                 {article.pubDate && (
@@ -933,21 +1068,26 @@ export default function TopBar({ coverHeight = 300 }: TopBarProps) {
                                 )}
                               </div>
                             </div>
-                            <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-wechat-time" />
+                            
                           </a>
                         </li>
                       ))}
                       {rssLoadingMore &&
                         [...Array(3)].map((_, i) => (
-                          <li key={`rsk-${i}`} className="flex items-start gap-3 rounded-lg px-2 py-2.5">
-                            <div className="h-10 w-10 shrink-0 animate-pulse rounded-[8px] bg-wechat-bubble dark:bg-white/5" />
-                            <div className="flex-1 space-y-1.5">
+                          <li key={`rsk-${i}`} className="flex items-start gap-3 py-3">
+                            <div className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-wechat-bubble dark:bg-white/5" />
+                            <div className="flex-1 space-y-2">
                               <div className="h-3.5 w-2/3 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                               <div className="h-2.5 w-1/2 animate-pulse rounded bg-wechat-bubble dark:bg-white/5" />
                             </div>
                           </li>
                         ))}
                     </ul>
+                  )}
+                  {rssLoadingMore && (
+                    <div className="py-2 text-center text-[11px] text-wechat-time">
+                      <span className="animate-pulse">正在加载中...</span>
+                    </div>
                   )}
                   <div ref={rssSentinelRef} className="h-1" />
                 </>
@@ -1038,82 +1178,109 @@ export function LoginModal({
   return createPortal(
     <div
       data-modal="overlay"
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 ${closing ? "animate-overlay-out" : "animate-overlay-in"}`}
+      className={`fixed inset-0 z-[100] flex items-start justify-center bg-black/45 p-0 backdrop-blur-[2px] md:items-center md:p-4 ${closing ? "animate-overlay-out" : "animate-overlay-in"}`}
       onClick={handleClose}
     >
       <div
-        className={`w-full max-w-[340px] overflow-hidden rounded-2xl bg-wechat-white shadow-2xl ring-1 ring-black/5 dark:bg-[#1f1f24] dark:ring-white/10 ${closing ? "animate-modal-out" : "animate-modal-in"}`}
+        className={`w-full max-w-[420px] overflow-hidden rounded-b-[26px] border-b border-black/[0.06] bg-wechat-white pb-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] md:rounded-2xl md:border md:pb-0 md:pt-0 dark:border-white/10 dark:bg-[#232328] ${closing ? "animate-sheet-to-top md:animate-modal-out" : "animate-sheet-from-top md:animate-modal-in"}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶部标题栏：标题居中 + 关闭按钮右上角 */}
-        <div className="relative flex shrink-0 items-center justify-center px-4 pt-4 pb-2">
-          <h3 className="text-base font-semibold text-wechat-text">登录</h3>
+        <div className="relative px-6 pb-1 pt-5">
+          <div className="flex items-center gap-3 pr-8">
+            {resolvedIcon ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={resolvedIcon}
+                alt=""
+                className="h-11 w-11 shrink-0 rounded-xl object-cover"
+              />
+            ) : (
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/[0.04] text-wechat-text dark:bg-white/[0.06]">
+                <UserRound className="h-5 w-5" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="text-[18px] font-semibold tracking-tight text-wechat-text">登录</h3>
+              <p className="mt-0.5 truncate text-[12px] text-wechat-time">
+                {siteName ? `登录 ${siteName}` : "使用博主账号继续"}
+              </p>
+            </div>
+          </div>
+
           <button
             onClick={handleClose}
-            className="absolute right-3 flex h-8 w-8 items-center justify-center rounded-full text-wechat-time transition-colors hover:bg-wechat-hover hover:text-wechat-text"
+            className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full text-wechat-time transition-colors hover:bg-black/[0.04] hover:text-wechat-text dark:hover:bg-white/[0.06]"
             aria-label="关闭"
           >
-            <X className="h-5 w-5" />
+            <X className="h-[18px] w-[18px]" />
           </button>
         </div>
 
-        {/* 内容区域 */}
-        <div className="px-6 pb-6">
-          {/* 表单 — 评论框风格：灰色容器 + 透明输入区 */}
-          <div className="w-full">
-            <div className="overflow-hidden rounded-xl bg-wechat-bubble dark:bg-white/5">
-              {/* 用户名或邮箱 */}
-              <div className="relative border-b border-wechat-divider dark:border-white/5">
-                <input
-                  type="text"
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
-                  placeholder="用户名或邮箱"
-                  className="w-full bg-transparent px-4 py-3 text-[14px] text-wechat-text outline-none placeholder:text-wechat-time"
-                />
-              </div>
-              {/* 密码 */}
+        <div className="px-6 pt-5">
+          <div className="space-y-5">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] tracking-wide text-wechat-text-secondary">
+                用户名或邮箱
+              </span>
+              <input
+                type="text"
+                value={account}
+                onChange={(e) => setAccount(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
+                placeholder="输入用户名或邮箱"
+                autoComplete="username"
+                className="w-full border-0 border-b border-black/[0.08] bg-transparent pb-2.5 pt-1 text-[15px] text-wechat-text outline-none placeholder:text-wechat-time focus:border-wechat-text dark:border-white/10 dark:focus:border-wechat-text"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] tracking-wide text-wechat-text-secondary">
+                密码
+              </span>
               <div className="relative">
                 <input
                   type={showPwd ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
-                  placeholder="密码"
-                  className="w-full bg-transparent px-4 py-3 pr-10 text-[14px] text-wechat-text outline-none placeholder:text-wechat-time"
+                  placeholder="输入密码"
+                  autoComplete="current-password"
+                  className="w-full border-0 border-b border-black/[0.08] bg-transparent pb-2.5 pr-9 pt-1 text-[15px] text-wechat-text outline-none placeholder:text-wechat-time focus:border-wechat-text dark:border-white/10 dark:focus:border-wechat-text"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPwd((p) => !p)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-wechat-time transition-colors hover:text-wechat-text"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-wechat-time transition-colors hover:text-wechat-text"
+                  aria-label={showPwd ? "隐藏密码" : "显示密码"}
                 >
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-            </div>
-
-            {/* 错误提示 */}
-            {error && (
-              <p className="animate-content-fade-in mt-3 px-1 text-xs text-red-500 dark:text-red-400">
-                {error}
-              </p>
-            )}
-
-            {/* 登录按钮 — 灰色（未输入）/ 绿色（已输入） */}
-            <button
-              type="button"
-              onClick={canSubmit ? handleSubmit : undefined}
-              disabled={loading}
-              className={`mt-4 w-full rounded-xl py-3 text-[15px] font-medium transition-all active:scale-[0.98] ${
-                canSubmit
-                  ? "bg-[#07c160] text-white hover:bg-[#06ad56] disabled:cursor-not-allowed disabled:opacity-60"
-                  : "bg-wechat-bubble text-wechat-time dark:bg-white/5"
-              }`}
-            >
-              {loading ? "登录中..." : "登录"}
-            </button>
+            </label>
           </div>
+
+          {error && (
+            <p className="animate-content-fade-in mt-4 text-[12px] text-red-500 dark:text-red-400">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={canSubmit ? handleSubmit : undefined}
+            disabled={loading}
+            className={`mt-6 w-full rounded-xl py-3.5 text-[15px] font-medium transition-all active:scale-[0.99] ${
+              canSubmit
+                ? "bg-wechat-text text-white hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                : "bg-black/[0.04] text-wechat-time dark:bg-white/[0.06]"
+            }`}
+          >
+            {loading ? "登录中..." : "登录"}
+          </button>
+
+          <p className="mt-4 text-center text-[11px] text-wechat-time/70">
+            仅博主账号可登录
+          </p>
         </div>
       </div>
     </div>,
@@ -1205,6 +1372,11 @@ export function PublishModal({
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadingMusic, setLoadingMusic] = useState(false);
+  const [checkingMusicKey, setCheckingMusicKey] = useState("");
+  const [musicAvailability, setMusicAvailability] = useState<Record<string, "ok" | "fail">>({});
+  const [previewMusicUrls, setPreviewMusicUrls] = useState<Record<string, string>>({});
+  const [previewingMusicKey, setPreviewingMusicKey] = useState("");
+  const previewMusicAudioRef = useRef<HTMLAudioElement | null>(null);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   // 编辑模式：从 editPost.music 回填元数据，避免用户看到空白表单
   const [customMusicName, setCustomMusicName] = useState(editPost?.music?.name ?? "");
@@ -1476,6 +1648,122 @@ export function PublishModal({
       setSearching(false);
     }
   };
+
+  const buildMusicPreviewBody = (item: any) => {
+    const standardFields = new Set([
+      "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
+      "__platform", "__sourceName", "__sourceKey", "__sourceLabel",
+    ]);
+    const platform = item.__platform || selectedPlatform;
+    const extra: Record<string, any> = {};
+    for (const [k, v] of Object.entries(item)) {
+      if (!standardFields.has(k) && v != null && v !== "") {
+        extra[k] = v;
+      }
+    }
+    return {
+      id: String(item.id),
+      platform,
+      extra,
+      title: item.title,
+      artist: item.artist,
+      artwork: item.artwork,
+      album: item.album,
+    };
+  };
+
+  const musicResultKey = (item: any) =>
+    `${item.__platform || selectedPlatform}-${String(item.id)}`;
+
+  /** 检查搜索结果是否真的能播放（解析播放地址） */
+  const checkMusicAvailability = async (item: any): Promise<string | null> => {
+    const key = musicResultKey(item);
+    if (checkingMusicKey) return null;
+    setCheckingMusicKey(key);
+    try {
+      const res = await fetch(`${API_URL}/music/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(buildMusicPreviewBody(item)),
+      });
+      if (!res.ok) {
+        setMusicAvailability((prev) => ({ ...prev, [key]: "fail" }));
+        return null;
+      }
+      const data = await res.json();
+      const url = toHttps(String(data.mp3url || data.url || ""));
+      if (!url) {
+        setMusicAvailability((prev) => ({ ...prev, [key]: "fail" }));
+        return null;
+      }
+      setPreviewMusicUrls((prev) => ({ ...prev, [key]: url }));
+      setMusicAvailability((prev) => ({ ...prev, [key]: "ok" }));
+      return url;
+    } catch {
+      setMusicAvailability((prev) => ({ ...prev, [key]: "fail" }));
+      return null;
+    } finally {
+      setCheckingMusicKey("");
+    }
+  };
+
+  const toggleMusicPreview = async (item: any) => {
+    const key = musicResultKey(item);
+    let audio = previewMusicAudioRef.current;
+    if (!audio) {
+      audio = new Audio();
+      audio.preload = "auto";
+      previewMusicAudioRef.current = audio;
+      audio.addEventListener("ended", () => setPreviewingMusicKey(""));
+      audio.addEventListener("error", () => {
+        setPreviewingMusicKey("");
+        setMusicAvailability((prev) => ({ ...prev, [key]: "fail" }));
+      });
+    }
+    if (previewingMusicKey === key && !audio.paused) {
+      audio.pause();
+      setPreviewingMusicKey("");
+      return;
+    }
+    const url = previewMusicUrls[key] || (await checkMusicAvailability(item));
+    if (!url) return;
+    audio.pause();
+    audio.src = url;
+    audio.currentTime = 0;
+    try {
+      await audio.play();
+      setPreviewingMusicKey(key);
+    } catch {
+      setPreviewingMusicKey("");
+    }
+  };
+
+  // 搜索后自动检查所有结果
+  const autoCheckedMusicRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!showMusicPanel || searchResults.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const item of searchResults.slice(0, 40)) {
+        if (cancelled) return;
+        const key = musicResultKey(item);
+        if (autoCheckedMusicRef.current.has(key)) continue;
+        autoCheckedMusicRef.current.add(key);
+        await checkMusicAvailability(item);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchResults, showMusicPanel]);
+
+  useEffect(() => {
+    return () => {
+      previewMusicAudioRef.current?.pause();
+      previewMusicAudioRef.current = null;
+    };
+  }, []);
 
   // 选中搜索结果：调 preview 获取播放地址，歌曲信息优先用搜索结果
   // 搜索结果返回完整 IMusicItem（含 songmid/hash/bvid 等插件字段），全部透传给后端
@@ -2364,7 +2652,7 @@ export function PublishModal({
               <Film className="h-5 w-5 shrink-0 text-wechat-time" />
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <DoubanEmbedCard item={douban} className="mt-0 max-w-none" variant="feed" />
+                  <DoubanEmbedCard item={douban} className="mt-0" variant="feed" fullWidth />
                 </div>
                 <button
                   onClick={() => setDouban(null)}
@@ -2571,33 +2859,86 @@ export function PublishModal({
                               <span className="text-[10px] text-wechat-time">{items.length} 首</span>
                             </div>
                             <div className="space-y-1">
-                              {items.map((item, i) => (
-                                <button
-                                  key={`${platform}-${item.id}-${i}`}
-                                  onClick={() => handlePickSong(item)}
-                                  disabled={loadingMusic}
-                                  className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-wechat-bubble disabled:opacity-50 dark:hover:bg-white/5"
-                                >
-                                  {item.artwork ? (
-                                    <LazyImage src={toHttps(item.artwork)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
-                                  ) : (
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-wechat-bubble dark:bg-white/5">
-                                      <Music className="h-4 w-4 text-wechat-time" />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm text-wechat-text dark:text-gray-200">
-                                      {item.title}
-                                    </p>
-                                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                      <span className="truncate text-xs text-wechat-time">
-                                        {item.artist}
-                                        {item.album ? ` · ${item.album}` : ""}
-                                      </span>
-                                    </div>
+                              {items.map((item, i) => {
+                                const key = musicResultKey(item);
+                                const state = musicAvailability[key];
+                                const checking = checkingMusicKey === key;
+                                return (
+                                  <div
+                                    key={`${platform}-${item.id}-${i}`}
+                                    className="flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-wechat-bubble dark:hover:bg-white/5"
+                                  >
+                                    <button
+                                      onClick={() => handlePickSong(item)}
+                                      disabled={loadingMusic}
+                                      className="flex min-w-0 flex-1 items-center gap-2.5 p-2 text-left disabled:opacity-50"
+                                    >
+                                      {item.artwork ? (
+                                        <LazyImage src={toHttps(item.artwork)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" />
+                                      ) : (
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-wechat-bubble dark:bg-white/5">
+                                          <Music className="h-4 w-4 text-wechat-time" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm text-wechat-text dark:text-gray-200">
+                                          {item.title}
+                                        </p>
+                                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                          <span className="truncate text-xs text-wechat-time">
+                                            {item.artist}
+                                            {item.album ? ` · ${item.album}` : ""}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleMusicPreview(item)}
+                                      disabled={checking && previewingMusicKey !== key}
+                                      title={previewingMusicKey === key ? "暂停试听" : "试听"}
+                                      className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                        previewingMusicKey === key
+                                          ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
+                                          : "text-wechat-time hover:bg-wechat-bubble hover:text-wechat-text-secondary"
+                                      }`}
+                                    >
+                                      {checking && previewingMusicKey !== key ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : previewingMusicKey === key ? (
+                                        <Pause className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Play className="h-3.5 w-3.5" />
+                                      )}
+                                      {previewingMusicKey === key ? "暂停" : "试听"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => checkMusicAvailability(item)}
+                                      disabled={!!checkingMusicKey}
+                                      title="检查这首歌是否真的可以播放"
+                                      className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                        state === "ok"
+                                          ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
+                                          : state === "fail"
+                                            ? "text-red-500 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                                            : "text-wechat-time hover:bg-wechat-bubble hover:text-wechat-text-secondary"
+                                      }`}
+                                    >
+                                      {checking ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : state === "ok" ? (
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      ) : state === "fail" ? (
+                                        <XCircle className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Search className="h-3.5 w-3.5" />
+                                      )}
+                                      {checking ? "检查中" : state === "ok" ? "可用" : state === "fail" ? "不可用" : "检查"}
+                                    </button>
                                   </div>
-                                </button>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         ))}

@@ -39,7 +39,7 @@ export default function DesktopWheelBridge() {
       // 面板、菜单、弹窗和输入控件保留原生滚动/交互。
       if (
         target.closest(
-          "[data-wheel-proxy], .kanle-dock-panel, [data-wheel-native], [role='dialog'], input, textarea, select, [contenteditable='true'], #misc"
+          "[data-modal], [data-wheel-proxy], .kanle-dock-panel, [data-wheel-native], [role='dialog'], input, textarea, select, [contenteditable='true'], #misc"
         )
       ) {
         return;

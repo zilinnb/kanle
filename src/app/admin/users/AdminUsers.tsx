@@ -1,5 +1,7 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+
 import { useEffect, useRef, useState } from "react";
 import { getApiUrl } from "@/lib/api-fetch";
 import { useRouter } from "next/navigation";
@@ -603,11 +605,7 @@ export default function AdminUsers() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   const previewAvatar = resolveAvatar(form.avatar, form.email, 128);
@@ -635,7 +633,7 @@ export default function AdminUsers() {
               fill
               className="object-cover"
               sizes="80px"
-              unoptimized={previewAvatar.endsWith(".svg")}
+              unoptimized
             />
           </div>
           <div className="text-center sm:text-left">

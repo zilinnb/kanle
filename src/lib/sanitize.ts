@@ -13,6 +13,10 @@ const ALLOWED_TAGS = new Set([
   "hr",
   "img",
   "table", "thead", "tbody", "tr", "th", "td",
+  // 公众号 / 秀米 / 135 编辑器常用的排版容器
+  "section", "article", "header", "footer", "main", "aside",
+  "figure", "figcaption", "picture", "source",
+  "video", "audio", "iframe",
 ]);
 
 // 允许的全局属性（任何标签都可带）
@@ -23,11 +27,18 @@ const ALLOWED_GLOBAL_ATTRS = new Set([
 // 标签特定的属性白名单
 const ALLOWED_ATTRS_BY_TAG: Record<string, Set<string>> = {
   a: new Set(["href", "target", "rel"]),
-  img: new Set(["src", "alt", "width", "height", "loading"]),
+  img: new Set(["src", "alt", "width", "height", "loading", "srcset", "sizes", "referrerpolicy"]),
   ol: new Set(["start", "type"]),
   li: new Set(["value"]),
   td: new Set(["colspan", "rowspan"]),
   th: new Set(["colspan", "rowspan", "scope"]),
+  source: new Set(["src", "srcset", "media", "sizes", "type"]),
+  video: new Set(["src", "poster", "controls", "muted", "loop", "autoplay", "playsinline", "preload", "width", "height"]),
+  audio: new Set(["src", "controls", "loop", "preload"]),
+  iframe: new Set([
+    "src", "width", "height", "allow", "allowfullscreen", "frameborder",
+    "scrolling", "title", "loading", "referrerpolicy", "sandbox",
+  ]),
 };
 
 function isSafeUrl(value: string): boolean {
@@ -38,13 +49,90 @@ function isSafeUrl(value: string): boolean {
   return true;
 }
 
+const SAFE_EMBED_HOSTS = [
+  "v.qq.com",
+  "player.qq.com",
+  "m.v.qq.com",
+  "player.bilibili.com",
+  "www.bilibili.com",
+  "bilibili.com",
+  "www.youtube.com",
+  "youtube.com",
+  "www.youtube-nocookie.com",
+  "youtube-nocookie.com",
+  "player.youku.com",
+  "v.youku.com",
+  "www.iqiyi.com",
+  "m.iqiyi.com",
+  "player.vimeo.com",
+  "music.163.com",
+  "open.spotify.com",
+  "w.soundcloud.com",
+  "mp.weixin.qq.com",
+  "v.weixin.qq.com",
+];
+
+function isSafeEmbedUrl(value: string): boolean {
+  try {
+    const normalized = value.startsWith("//") ? `https:${value}` : value;
+    const parsed = new URL(normalized, "https://kanle.net");
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return SAFE_EMBED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+/** 把公众号/秀米的懒加载媒体标签恢复成可直接播放的标签 */
+function normalizeMediaTags(html: string): string {
+  return html
+    .replace(/<mpvideo\b/gi, "<video")
+    .replace(/<\/mpvideo>/gi, "</video>")
+    .replace(/<mpvoice\b/gi, "<audio")
+    .replace(/<\/mpvoice>/gi, "</audio>");
+}
+
+/** 取懒加载属性中的真实地址 */
+function normalizeLazyMedia(element: Element): void {
+  const tag = element.tagName.toLowerCase();
+  if (!["img", "iframe", "video", "audio", "source"].includes(tag)) return;
+
+  const lazyAttrs = [
+    "data-src",
+    "data-original",
+    "data-lazy-src",
+    "data-actualsrc",
+    "data-url",
+    "data-url-src",
+  ];
+  let src = "";
+  for (const attr of lazyAttrs) {
+    const value = element.getAttribute(attr);
+    if (value && value.trim()) {
+      src = value.trim();
+      break;
+    }
+  }
+  if (!src) src = (element.getAttribute("src") || "").trim();
+  if (!src) return;
+  if (src.startsWith("//")) src = `https:${src}`;
+  element.setAttribute("src", src);
+  // 公众号图片有 Referer 防盗链，不带 Referer 才能正常显示
+  if (tag === "img" && !element.getAttribute("referrerpolicy")) {
+    element.setAttribute("referrerpolicy", "no-referrer");
+  }
+}
+
 function sanitizeStyle(value: string): string {
   // 移除可能用于 XSS 或破坏布局的样式：expression()、url(javascript:...)、position:fixed 等
   if (value.includes("expression(")) return "";
   const cleaned = value
     .replace(/url\(\s*['"]?\s*javascript:[^)]*\)/gi, "")
-    .replace(/position\s*:\s*fixed/gi, "position:static")
-    .replace(/position\s*:\s*absolute/gi, "position:static");
+    // 公众号排版常用 absolute 做局部装饰，保留；只禁用会盖住整页的 fixed
+    .replace(/position\s*:\s*fixed/gi, "position:static");
   return cleaned;
 }
 
@@ -53,6 +141,7 @@ function sanitizeNode(node: Element): void {
   const children = Array.from(node.children);
   for (const child of children) {
     const tag = child.tagName.toLowerCase();
+    normalizeLazyMedia(child);
 
     if (!ALLOWED_TAGS.has(tag)) {
       // 不允许的标签：保留其子内容（unwrap），除非是 script/style 等需要整体删除
@@ -98,7 +187,13 @@ function sanitizeNode(node: Element): void {
       }
       // 标签特定允许
       if (allowed && allowed.has(name)) {
-        if ((name === "href" || name === "src") && !isSafeUrl(value)) {
+        const invalidUrl =
+          name === "href" || name === "src"
+            ? tag === "iframe"
+              ? !isSafeEmbedUrl(value)
+              : !isSafeUrl(value)
+            : false;
+        if (invalidUrl) {
           child.removeAttribute(attr.name);
         }
         continue;
@@ -121,20 +216,115 @@ function sanitizeNode(node: Element): void {
 }
 
 /**
+ * 展开编辑器保存的富文本块：
+ * <div data-rich-html>...转义后的完整 HTML...</div>
+ * 还原成真正的排版结构后再统一消毒。
+ */
+function expandRichHtml(html: string): string {
+  if (!html.includes("data-rich-html") || typeof document === "undefined") {
+    return html;
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div id="__root">${html}</div>`, "text/html");
+  const root = doc.getElementById("__root");
+  if (!root) return html;
+
+  for (let pass = 0; pass < 4; pass += 1) {
+    const markers = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-rich-html]")
+    ).filter((node) => !node.closest(".article-rich-html"));
+    if (markers.length === 0) break;
+
+    for (const marker of markers) {
+      const raw =
+        marker.getAttribute("data-rich-html-content") || marker.textContent || "";
+      if (!raw.trim()) {
+        marker.remove();
+        continue;
+      }
+      const wrapper = doc.createElement("div");
+      wrapper.className = "article-rich-html";
+      // 先放进不可执行的解析树，接下来 sanitizeNode 会递归清洗
+      wrapper.innerHTML = normalizeMediaTags(raw);
+      marker.replaceWith(wrapper);
+    }
+  }
+  return root.innerHTML;
+}
+
+/**
  * 消毒 HTML 字符串，返回仅含白名单标签/属性的安全 HTML。
  * 服务端返回的纯文本（无 HTML 标签）会原样返回。
  */
+const EMOJI_CHAR_RE = /\p{Extended_Pictographic}/u;
+const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200D|\uFE0F|\s)+$/u;
+
+/**
+ * 秀米/公众号里的表情有时是带超大内联 font-size 的 emoji 字符，
+ * 或者是不带尺寸的 emoji 图片；统一标记成 rich-emoji，按正文大小显示。
+ */
+function normalizeRichEmoji(root: HTMLElement): void {
+  const stripSizing = (el: HTMLElement) => {
+    const style = el.getAttribute("style") || "";
+    if (!style) return;
+    const cleaned = style
+      .replace(/(?:^|;)\s*(?:font-size|line-height|width|height)\s*:[^;]*/gi, "")
+      .replace(/^;+|;+$/g, "")
+      .trim();
+    if (cleaned) el.setAttribute("style", cleaned);
+    else el.removeAttribute("style");
+  };
+
+  const leaves = Array.from(
+    root.querySelectorAll<HTMLElement>("span,strong,b,i,em,font,p,div,section")
+  );
+  for (const el of leaves) {
+    if (el.children.length > 0) continue;
+    const text = (el.textContent || "").trim();
+    if (!text || text.length > 16) continue;
+    if (!EMOJI_CHAR_RE.test(text) || !EMOJI_ONLY_RE.test(text)) continue;
+    el.classList.add("rich-emoji");
+    stripSizing(el);
+  }
+
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>("img"))) {
+    const alt = img.getAttribute("alt") || "";
+    const marker = `${img.getAttribute("src") || ""} ${alt} ${img.className || ""}`;
+    if (!/emoji|emoticon|emotion|biaoqing/i.test(marker) && !EMOJI_CHAR_RE.test(alt)) {
+      continue;
+    }
+    img.classList.add("inline-emoji", "rich-emoji");
+    img.removeAttribute("width");
+    img.removeAttribute("height");
+    stripSizing(img);
+  }
+}
+
+/**
+ * 服务端没有 DOM 时的保守清洗：移除可执行标签/事件属性/危险协议。
+ * 客户端 hydration 后会再用 DOMParser 做完整白名单清洗。
+ */
+function serverSanitizeFallback(html: string): string {
+  return html
+    .replace(/<(script|style|object|embed|form|input|button|textarea|select|meta|link|base|iframe)\b[\s\S]*?(?:<\/\1\s*>|>)/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s+(?:href|src)\s*=\s*(["'])\s*(?:javascript:|vbscript:|data:text\/html)[^"']*\1/gi, "")
+    .replace(/expression\s*\(/gi, "")
+    .replace(/url\(\s*['"]?\s*javascript:[^)]*\)/gi, "");
+}
 export function sanitizeHtml(html: string): string {
   if (!html) return "";
   // 快速路径：完全不含 < 字符的纯文本直接返回
   if (html.indexOf("<") === -1) return html;
 
-  if (typeof document === "undefined") return html;
+  if (typeof document === "undefined") return serverSanitizeFallback(html);
+  const expanded = expandRichHtml(normalizeMediaTags(html));
   const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div id="__root">${html}</div>`, "text/html");
+  const doc = parser.parseFromString(`<div id="__root">${expanded}</div>`, "text/html");
   const root = doc.getElementById("__root");
   if (!root) return "";
   sanitizeNode(root);
+  normalizeRichEmoji(root);
   return root.innerHTML;
 }
 
@@ -185,4 +375,40 @@ export function renderContent(content: string): string {
     : plainTextToHtml(content);
   const withEmoji = normalizeInlineEmoji(replaceEmojiShortcodes(html));
   return applyCdnToImgSrc(withEmoji);
+}
+
+/**
+ * 从富文本内容提取纯文本（用于首页文章卡片摘要）。
+ * 会先展开富文本块，避免把转义后的 HTML 源码当成摘要显示。
+ */
+export function htmlToPlainText(content: string): string {
+  if (!content) return "";
+  if (typeof document === "undefined") {
+    return content
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+      .replace(/&nbsp;/g, " ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  const expanded = expandRichHtml(normalizeMediaTags(content));
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div id="__plain">${expanded}</div>`, "text/html");
+  const root = doc.getElementById("__plain");
+  if (!root) return "";
+  root.querySelectorAll("script,style,noscript,template").forEach((node) => node.remove());
+  root.querySelectorAll("br").forEach((node) => node.replaceWith(" "));
+  root
+    .querySelectorAll("p,div,section,article,li,h1,h2,h3,h4,h5,h6,blockquote")
+    .forEach((node) => node.append(" "));
+  return (root.textContent || "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

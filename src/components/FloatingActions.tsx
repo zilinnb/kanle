@@ -9,13 +9,21 @@ import { useScrollActionsVisible } from "@/lib/use-scroll-actions-visible";
 export default function FloatingActions({ liftAboveBottomBar = false }: { liftAboveBottomBar?: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [dockToFeed, setDockToFeed] = useState(false);
+  const [forcedVisible, setForcedVisible] = useState(false);
+  const forceHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { theme, setTheme } = useTheme();
   const minimalMode = useSiteSettings((s) => s.minimalMode);
   const fetchSettings = useSiteSettings((s) => s.fetchSettings);
   const visible = useScrollActionsVisible();
+  const actionsVisible = visible || forcedVisible;
   // 记录上次滚动位置，用于判断滚动方向
 
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    return () => {
+      if (forceHideTimer.current) clearTimeout(forceHideTimer.current);
+    };
+  }, []);
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
@@ -29,6 +37,12 @@ export default function FloatingActions({ liftAboveBottomBar = false }: { liftAb
     return () => window.removeEventListener("resize", sync);
   }, []);
 
+  const keepActionsVisible = () => {
+    setForcedVisible(true);
+    if (forceHideTimer.current) clearTimeout(forceHideTimer.current);
+    forceHideTimer.current = setTimeout(() => setForcedVisible(false), 3200);
+  };
+
   const isDark = mounted && theme === "dark";
   const dockToCenter = dockToFeed && minimalMode;
 
@@ -37,16 +51,16 @@ export default function FloatingActions({ liftAboveBottomBar = false }: { liftAb
   return (
     <div
       id="misc"
-      className={`fixed right-3 z-40 flex flex-col items-center gap-2 transition-[opacity,transform] duration-300 ease-out md:right-6 ${
+      className={`fixed right-3 z-40 flex flex-col items-center gap-2 transition-[opacity,transform] duration-[420ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform md:right-6 ${
         dockToCenter ? "md:right-auto md:left-[calc(50%+314px)]" : ""
       } ${
         liftAboveBottomBar
-          ? "bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] md:bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]"
-          : "bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]"
+          ? "bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] md:bottom-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]"
+          : "bottom-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]"
       } ${
-        visible
-          ? "translate-y-0 opacity-100 pointer-events-auto"
-          : "translate-y-4 opacity-0 pointer-events-none"
+        actionsVisible
+          ? "translate-y-0 scale-100 opacity-100 pointer-events-auto dock-revealed"
+          : "translate-y-3 scale-90 opacity-0 pointer-events-none"
       }`}
     >
       {/* 主题切换：白天/夜间 */}
@@ -54,6 +68,7 @@ export default function FloatingActions({ liftAboveBottomBar = false }: { liftAb
         type="button"
         id="btn-appearance"
         onClick={() => {
+          keepActionsVisible();
           markManualOverride();
           setTheme(isDark ? "light" : "dark");
         }}

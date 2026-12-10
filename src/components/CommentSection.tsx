@@ -5,9 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react
 import { Comment } from "@/lib/mock-data";
 import { cravatarUrl } from "@/lib/avatar";
 import { getCurrentUser, CurrentUser } from "@/lib/auth";
-import { X, Smile, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertCircle, X, Smile, ChevronDown, ChevronUp } from "lucide-react";
 import { EMOJI_LIST, editableToShortcode } from "@/lib/emoji";
 import { getApiUrl } from "@/lib/api-fetch";
+import { useCommentGuard } from "@/lib/comment-guard";
 
 const API_URL = getApiUrl();
 
@@ -21,6 +22,10 @@ interface CommentSectionProps {
   connected?: boolean;
   /** 挂载时自动聚焦编辑器（详情页点击"评论"按钮后直接弹出手机键盘） */
   autoFocus?: boolean;
+  /** 收起评论区（首页动态卡片使用） */
+  onClose?: () => void;
+  /** 动态作者邮箱，用于前端拦截冒用管理员邮箱 */
+  ownerEmail?: string;
 }
 
 interface VisitorInfo {
@@ -43,6 +48,8 @@ export default function CommentSection({
   onCommentAdded,
   connected = false,
   autoFocus = false,
+  onClose,
+  ownerEmail,
 }: CommentSectionProps) {
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [content, setContent] = useState("");
@@ -59,6 +66,7 @@ export default function CommentSection({
 
   // 当前用户（登录博主 / 游客 / null）
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const { getPayload: getCommentGuardPayload, refreshChallenge: refreshCommentChallenge } = useCommentGuard();
   const [editing, setEditing] = useState(false);
 
   // 游客信息表单
@@ -141,12 +149,27 @@ export default function CommentSection({
       }
     }
 
+    const normalizedOwnerEmail = String(ownerEmail || "").trim().toLowerCase();
+    if (
+      !currentUser?.isLoggedIn &&
+      normalizedOwnerEmail &&
+      authorEmail.trim().toLowerCase() === normalizedOwnerEmail
+    ) {
+      setError("管理员邮箱仅限管理员本人登录后使用，请更换邮箱");
+      return;
+    }
+
     setError("");
     setSubmitting(true);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (currentUser?.isLoggedIn && currentUser.token) {
+        headers.Authorization = `Bearer ${currentUser.token}`;
+      }
+      const guardPayload = await getCommentGuardPayload();
       const res = await fetch(`${API_URL}/posts/${postId}/comments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           authorName,
           email: authorEmail,
@@ -155,8 +178,10 @@ export default function CommentSection({
           replyTo: replyToAuthor || undefined,
           replyToEmail: replyToEmail || undefined,
           replyToId: replyTo || undefined,
+          ...guardPayload,
         }),
       });
+      void refreshCommentChallenge();
       if (!res.ok) {
         // 429：触发限流；403：黑名单封禁；后端返回友好中文 message
         if (res.status === 429 || res.status === 403) {
@@ -168,6 +193,11 @@ export default function CommentSection({
         return;
       }
       const newComment = await res.json();
+      if (newComment?.notifyToken) {
+        try {
+          localStorage.setItem("visitor_notify_token", newComment.notifyToken);
+        } catch {}
+      }
       setComments((prev) => [...prev, newComment]);
       onCommentAdded?.(newComment);
 
@@ -366,6 +396,18 @@ export default function CommentSection({
               <X className="h-4 w-4" />
             </button>
           )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex items-center gap-0.5 text-[12px] text-wechat-time transition-colors hover:text-wechat-text"
+              aria-label="收起评论"
+              title="收起评论"
+            >
+              <span>收起</span>
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -516,7 +558,10 @@ export default function CommentSection({
       <div className="mt-1.5 flex items-center justify-between px-1">
         <span className="text-[13px] text-wechat-time">
           {error ? (
-            <span className="text-red-500 dark:text-red-400">{error}</span>
+            <span className="comment-error inline-flex max-w-full items-center gap-1 rounded-md bg-red-50 px-2 py-1 text-[12px] text-red-500 dark:bg-red-500/10 dark:text-red-400">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">{error}</span>
+            </span>
           ) : content.length > 0 ? (
             `${content.length} 字`
           ) : (

@@ -7,6 +7,9 @@ import { apiFetch } from "@/lib/api-fetch";
 import { toAbsoluteUrl } from "@/lib/upload";
 import { formatArticleTime } from "@/lib/mock-data";
 import { useSiteSettings } from "@/lib/site-settings-store";
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
+import { useInfiniteFetch } from "@/lib/use-infinite-list";
 
 interface ArticleListItem {
   id: string;
@@ -34,35 +37,33 @@ const ARTICLE_TYPE_BADGE: Record<string, { label: string; cls: string }> = {
 };
 
 export default function AdminArticlesPage() {
-  const [articles, setArticles] = useState<ArticleListItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pinning, setPinning] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [summarizing, setSummarizing] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const defaultCover = useSiteSettings((s) => s.defaultCover);
 
-  const fetchArticles = useCallback(async (p: number) => {
-    setLoading(true);
-    try {
-      const res = await apiFetch(`/admin/posts?type=article&page=${p}&limit=20`);
-      if (!res.ok) throw new Error("加载失败");
-      const data = await res.json();
-      setArticles(data.data || []);
-      setTotalPages(data.pagination?.totalPages || 1);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const loadArticles = useCallback(async (page: number) => {
+    const res = await apiFetch(`/admin/posts?type=article&page=${page}&limit=20`);
+    if (!res.ok) throw new Error("加载失败");
+    const data = await res.json();
+    return {
+      data: (data.data || []) as ArticleListItem[],
+      hasMore: !!data.pagination && page < (data.pagination.totalPages || 1),
+      total: data.pagination?.total ?? 0,
+    };
   }, []);
 
-  useEffect(() => {
-    fetchArticles(1);
-  }, [fetchArticles]);
+  const {
+    items: articles,
+    setItems: setArticles,
+    initialLoading,
+    loading,
+    hasMore,
+    total,
+    loadMore,
+  } = useInfiniteFetch<ArticleListItem>(loadArticles, []);
 
   const handleDelete = useCallback(
     async (id: string) => {
@@ -112,6 +113,7 @@ export default function AdminArticlesPage() {
     if (!selectedIds.length || summarizing) return;
     setSummarizing(true);
     let done = 0;
+    let firstError = "";
     try {
       for (const id of selectedIds) {
         const article = articles.find((item) => item.id === id);
@@ -125,9 +127,16 @@ export default function AdminArticlesPage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title: full.title || article.title, html: full.content || "" }),
           });
-          if (!summaryRes.ok) continue;
+          if (!summaryRes.ok) {
+            const err = await summaryRes.json().catch(() => ({}));
+            if (!firstError) firstError = err?.message || `AI 接口返回 ${summaryRes.status}`;
+            continue;
+          }
           const summaryData = await summaryRes.json().catch(() => ({}));
-          if (!summaryData.summary) continue;
+          if (!summaryData.summary) {
+            if (!firstError) firstError = "AI 未返回概括内容";
+            continue;
+          }
           const saveRes = await apiFetch(`/posts/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -139,14 +148,21 @@ export default function AdminArticlesPage() {
               prev.map((item) => (item.id === id ? { ...item, aiSummary: summaryData.summary } : item))
             );
           }
-        } catch {
+        } catch (err) {
           // 单篇失败不阻塞其余文章
+          if (!firstError) {
+            firstError = err instanceof Error ? err.message : "生成失败";
+          }
         }
       }
     } finally {
       setSummarizing(false);
       setSelectedIds([]);
-      alert(`已生成 ${done} 篇文章的 AI 概括`);
+      if (done > 0) {
+        alert(`已生成 ${done} 篇文章的 AI 概括`);
+      } else {
+        alert(firstError || "AI 概括生成失败，请检查 AI 接口配置");
+      }
     }
   };
   return (
@@ -156,7 +172,7 @@ export default function AdminArticlesPage() {
         <div>
           <h1 className="text-xl font-bold text-adm-text">文章管理</h1>
           <p className="mt-0.5 text-sm text-adm-text-secondary">
-            管理已发布与草稿文章
+            管理已发布与草稿文章{total > 0 ? ` · 共 ${total} 篇` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -201,10 +217,8 @@ export default function AdminArticlesPage() {
       </div>
 
       {/* Article list */}
-      {loading ? (
-        <div className="flex h-40 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-adm-text-tertiary" />
-        </div>
+      {initialLoading ? (
+        <AdminPageSkeleton rows={4} cards={0} showHeader={false} />
       ) : articles.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-adm-border py-20">
           <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-adm-input">
@@ -352,38 +366,7 @@ export default function AdminArticlesPage() {
             ))}
           </div>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="mt-6 flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const p = Math.max(1, page - 1);
-                  setPage(p);
-                  fetchArticles(p);
-                }}
-                disabled={page <= 1}
-                className="rounded-lg border border-adm-border px-3 py-1.5 text-sm text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
-              >
-                上一页
-              </button>
-              <span className="px-3 text-sm text-adm-text-secondary">
-                {page} / {totalPages}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const p = Math.min(totalPages, page + 1);
-                  setPage(p);
-                  fetchArticles(p);
-                }}
-                disabled={page >= totalPages}
-                className="rounded-lg border border-adm-border px-3 py-1.5 text-sm text-adm-text-secondary transition-colors hover:bg-adm-card-hover disabled:opacity-50"
-              >
-                下一页
-              </button>
-            </div>
-          )}
+          <InfiniteScrollSentinel hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
         </>
       )}
     </div>

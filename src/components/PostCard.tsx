@@ -3,14 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, useRef, type CSSProperties } from "react";
 import { Music, Pause, Pin, FileText } from "lucide-react";
 import { Post, formatRelativeTime, getPostSourceLabel } from "@/lib/mock-data";
 import { resolveAvatar } from "@/lib/avatar";
 import { normalizeImages } from "@/lib/post-image";
 import { isCdnUrl } from "@/lib/upload";
 import { getCurrentUser } from "@/lib/auth";
-import { renderContent } from "@/lib/sanitize";
+import { renderContent, htmlToPlainText } from "@/lib/sanitize";
 import { useMusicPlayer, resolvePostMusicUrl } from "@/lib/music-player-store";
 import { useEditPost } from "@/lib/edit-post-store";
 import { useSiteSettings, getImageUrl } from "@/lib/site-settings-store";
@@ -20,9 +20,11 @@ import VideoPlayer from "./VideoPlayer";
 import InteractionBubble from "./InteractionBubble";
 import ActionMenu from "./ActionMenu";
 import CommentSection from "./CommentSection";
+import PendingCommentsBar from "./PendingCommentsBar";
 import LazyImage from "./LazyImage";
 import DoubanEmbedCard from "./article/DoubanEmbedCard";
 import { getApiUrl } from "@/lib/api-fetch";
+import { captureScrollAnchor, restoreScrollAnchor } from "@/lib/scroll-anchor";
 
 const API_URL = getApiUrl();
 
@@ -55,7 +57,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
   const router = useRouter();
   const isArticle = post.type === "article";
   const articleDetailUrl = `/articles/${post.shortId || post.id}`;
-  const articleExcerpt = post.excerpt || stripRichEmbeds(post.content || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+  const articleExcerpt = (post.excerpt || "").trim() || htmlToPlainText(stripRichEmbeds(post.content || ""));
   const [likes, setLikes] = useState<Array<{ name: string; email?: string }>>(post.likes || []);
   const [liked, setLiked] = useState(false);
   const [liking, setLiking] = useState(false);
@@ -74,6 +76,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
   const [measured, setMeasured] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const commentAnchorRef = useRef<number | null>(null);
   const collapseLength = useSiteSettings((s) => s.postCollapseLength);
   const defaultCover = useSiteSettings((s) => s.defaultCover);
   const openEdit = useEditPost((s) => s.open);
@@ -193,9 +196,21 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
     }
   };
 
-  const handleCommentClick = () => {
-    setShowComments((prev) => !prev);
-  };
+  const closeComments = useCallback(() => {
+    const anchor = commentAnchorRef.current;
+    setShowComments(false);
+    setReplyTo(undefined);
+    requestAnimationFrame(() => restoreScrollAnchor(articleRef.current, anchor));
+  }, []);
+
+  const handleCommentClick = useCallback(() => {
+    if (showComments) {
+      closeComments();
+      return;
+    }
+    commentAnchorRef.current = captureScrollAnchor(articleRef.current);
+    setShowComments(true);
+  }, [showComments, closeComments]);
 
   // 评论展开后，点击 PostCard 外部空白处收起评论（微信朋友圈风格）
   useEffect(() => {
@@ -203,8 +218,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
     function onPointerDown(e: MouseEvent | TouchEvent) {
       if (!articleRef.current) return;
       if (!articleRef.current.contains(e.target as Node)) {
-        setShowComments(false);
-        setReplyTo(undefined);
+        closeComments();
       }
     }
     const timer = setTimeout(() => {
@@ -315,8 +329,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
     <article
       ref={articleRef}
       id={`post-${post.id}`}
-      className="flex gap-3 px-4 py-4 sm:px-5 md:px-6 animate-fade-in-up scroll-mt-16"
-      style={{ animationDelay: `${index * 60}ms`, opacity: 0 }}
+      className="flex gap-3 px-4 py-4 sm:px-5 md:px-6 scroll-mt-16"
     >
       {/* Avatar */}
       {isAd ? (
@@ -328,7 +341,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
             onLoad={() => setAvatarLoaded(true)}
             className={`object-cover transition-opacity duration-500 ${avatarLoaded ? "opacity-100" : "opacity-0"}`}
             sizes="44px"
-            unoptimized={authorAvatar.endsWith(".svg") || isCdnUrl(authorAvatar)}
+            unoptimized
           />
         </div>
       ) : (
@@ -344,7 +357,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
             onLoad={() => setAvatarLoaded(true)}
             className={`object-cover transition-opacity duration-500 ${avatarLoaded ? "opacity-100" : "opacity-0"}`}
             sizes="44px"
-            unoptimized={authorAvatar.endsWith(".svg") || isCdnUrl(authorAvatar)}
+            unoptimized
           />
         </Link>
       )}
@@ -386,6 +399,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
             {clippable && measured && (
               <button
                 type="button"
+                data-route-loading={isArticle ? "article" : undefined}
                 onClick={() => {
                   // 文章类型：点击展开直接跳转到文章详情页
                   if (isArticle) {
@@ -585,6 +599,8 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
           />
         </div>
 
+        <PendingCommentsBar postId={post.id} />
+
         {/* Likes + comments bubble */}
         <InteractionBubble
           likes={likes}
@@ -592,6 +608,7 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
           ownerEmail={post.author?.email}
           onReply={(commentId) => {
             setReplyTo(commentId);
+            if (!showComments) commentAnchorRef.current = captureScrollAnchor(articleRef.current);
             setShowComments(true);
           }}
         />
@@ -606,6 +623,8 @@ export default function PostCard({ post, index, onDelete }: PostCardProps) {
             onCommentAdded={(c) => setComments((prev) => [...prev, c])}
             connected={likes.length > 0 || comments.length > 0}
             autoFocus
+            onClose={closeComments}
+            ownerEmail={post.author?.email}
           />
         )}
       </div>

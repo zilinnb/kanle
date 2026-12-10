@@ -406,7 +406,7 @@ export default function AdminNotifications({ variant = "mobile", active = false 
             );
           })}
           {loadingMore && (
-            <li className="py-2 text-center text-[11px] text-wechat-time">加载中...</li>
+            <li className="py-2 text-center text-[11px] text-wechat-time"><span className="animate-pulse">正在加载中...</span></li>
           )}
           {hasMore && <div ref={sentinelRef} className="h-1" />}
         </ul>

@@ -23,6 +23,10 @@ export interface Comment {
   meLiked?: boolean;
   /** 服务端标记：该评论是否由文章作者发布 */
   isAuthor?: boolean;
+  /** 服务端标记：文章作者/站长是否赞过这条评论 */
+  authorLiked?: boolean;
+  /** 评论审核状态 */
+  status?: "approved" | "pending";
   /** 评论发布者的省份（IP 反查得到，仅显示用） */
   region?: string;
 }
@@ -81,6 +85,8 @@ export interface PostDouban {
   intro: string;
   status: string;
   statusLabel: string;
+  /** 影单条目日期（豆瓣同步时间），统一卡片展示用 */
+  date?: string;
 }
 
 export interface PostLocation {
@@ -131,6 +137,10 @@ export interface Post {
   adNickname?: string;
   likesDisabled?: boolean;
   commentsDisabled?: boolean;
+  /** 本文是否显示“喜欢作者”赞赏按钮 */
+  appreciationEnabled?: boolean;
+  /** 是否显示在首页动态流（归档页始终显示） */
+  showInFeed?: boolean;
   createdAt: string;
   likes: Array<{ name: string; email?: string }>;
   comments: Comment[];

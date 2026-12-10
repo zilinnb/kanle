@@ -1,8 +1,10 @@
 import { Heart } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Comment, formatCommentTime } from "@/lib/mock-data";
 import { renderTextWithEmoji } from "@/lib/emoji";
 import { cravatarUrl, actorAvatarUrl } from "@/lib/avatar";
+import { captureScrollAnchor, restoreScrollAnchor } from "@/lib/scroll-anchor";
+import { safeExternalUrl } from "@/lib/url";
 
 type LikeInfo = { name: string; email?: string };
 
@@ -111,7 +113,9 @@ export default function InteractionBubble({
   hideLikes = false,
   showAvatars = false,
 }: InteractionBubbleProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(COMMENT_COLLAPSE_THRESHOLD - 1);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const collapseAnchorRef = useRef<number | null>(null);
 
   if (likes.length === 0 && comments.length === 0) return null;
 
@@ -147,13 +151,12 @@ export default function InteractionBubble({
     : normalizedLikes;
   const likesText = formatLikes(normalizedLikes);
 
-  const shouldCollapse = comments.length >= COMMENT_COLLAPSE_THRESHOLD;
-  const displayedComments = shouldCollapse && !expanded
-    ? comments.slice(0, COMMENT_COLLAPSE_THRESHOLD - 1)
-    : comments;
+  const shouldCollapse = comments.length > visibleCount;
+  const expanded = visibleCount > COMMENT_COLLAPSE_THRESHOLD - 1;
+  const displayedComments = comments.slice(0, visibleCount);
 
   return (
-    <div className="relative mt-[6px] rounded-[4px] bg-wechat-bubble px-3 py-2">
+    <div ref={bubbleRef} className="relative mt-[6px] rounded-[4px] bg-wechat-bubble px-3 py-2">
       {likes.length > 0 && !hideLikes && (
         showAvatars ? (
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
@@ -197,9 +200,9 @@ export default function InteractionBubble({
                       onClick={() => onReply?.(comment.id)}
                       className="min-w-0 flex-1 cursor-pointer text-left text-[15px] leading-[22px] transition-opacity hover:opacity-70"
                     >
-                      {comment.website ? (
+                      {safeExternalUrl(comment.website) ? (
                         <a
-                          href={comment.website}
+                          href={safeExternalUrl(comment.website) || "#"}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
@@ -218,6 +221,7 @@ export default function InteractionBubble({
                       )}
                       <span
                         className="text-wechat-text"
+                        data-comment-content
                         dangerouslySetInnerHTML={{ __html: renderTextWithEmoji("：" + comment.content) }}
                       />
                     </div>
@@ -238,9 +242,9 @@ export default function InteractionBubble({
                     onClick={() => onReply?.(comment.id)}
                     className="min-w-0 cursor-pointer text-left transition-colors hover:text-wechat-link"
                   >
-                    {comment.website ? (
+                    {safeExternalUrl(comment.website) ? (
                       <a
-                        href={comment.website}
+                        href={safeExternalUrl(comment.website) || "#"}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
@@ -259,6 +263,7 @@ export default function InteractionBubble({
                     )}
                     <span
                       className="text-wechat-text"
+                      data-comment-content
                       dangerouslySetInnerHTML={{ __html: renderTextWithEmoji("：" + comment.content) }}
                     />
                   </div>
@@ -269,14 +274,36 @@ export default function InteractionBubble({
         )
       )}
 
-      {shouldCollapse && (
-        <button
-          type="button"
-          onClick={() => setExpanded((prev) => !prev)}
-          className="mt-1.5 text-[14px] text-[#b2b2b2] transition-opacity hover:opacity-70 active:opacity-50 dark:text-[#888] md:text-[15px]"
-        >
-          {expanded ? "收起" : "展开"}
-        </button>
+      {(shouldCollapse || expanded) && (
+        <div className="mt-1.5 flex items-center gap-3">
+          {shouldCollapse && (
+            <button
+              type="button"
+              onClick={() => {
+                collapseAnchorRef.current = captureScrollAnchor(bubbleRef.current);
+                setVisibleCount((count) => count + 10);
+              }}
+              className="text-[14px] text-[#b2b2b2] transition-opacity hover:opacity-70 active:opacity-50 dark:text-[#888] md:text-[15px]"
+            >
+              更多
+            </button>
+          )}
+          {expanded && (
+            <button
+              type="button"
+              onClick={() => {
+                const anchor = collapseAnchorRef.current;
+                setVisibleCount(COMMENT_COLLAPSE_THRESHOLD - 1);
+                requestAnimationFrame(() => {
+                  restoreScrollAnchor(bubbleRef.current, anchor);
+                });
+              }}
+              className="text-[14px] text-[#b2b2b2] transition-opacity hover:opacity-70 active:opacity-50 dark:text-[#888] md:text-[15px]"
+            >
+              收起
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

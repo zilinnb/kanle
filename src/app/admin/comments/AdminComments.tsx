@@ -8,6 +8,8 @@ import { cravatarUrl } from "@/lib/avatar";
 import { apiFetch, getToken } from "@/lib/api-fetch";
 import { renderTextWithEmoji, EMOJI_LIST, shortcodeToHtml, editableToShortcode, emojiImgTag } from "@/lib/emoji";
 import { CommentRowSkeleton } from "@/components/Skeleton";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
+import { useInfiniteFetch } from "@/lib/use-infinite-list";
 
 interface AdminComment {
   id: string;
@@ -39,8 +41,7 @@ function truncate(text: string, max = 40): string {
 
 export default function AdminComments() {
   const router = useRouter();
-  const [comments, setComments] = useState<AdminComment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -49,34 +50,61 @@ export default function AdminComments() {
 
   const token = getToken();
 
-  const fetchComments = () => {
-    if (!token) return;
-    setLoading(true);
-    apiFetch("/admin/comments")
-      .then((res) => res.json())
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
-        setComments(list);
-        if (list.length > 0 && !selectedId) setSelectedId(list[0].id);
-      })
-      .catch(() => setComments([]))
-      .finally(() => setLoading(false));
-  };
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const loadComments = useCallback(
+    async (page: number) => {
+      if (!token) return { data: [] as AdminComment[], hasMore: false, total: 0 };
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "30",
+      });
+      if (search) params.set("search", search);
+      const res = await apiFetch(`/admin/comments?${params.toString()}`);
+      if (!res.ok) throw new Error("评论加载失败");
+      const data = await res.json();
+      return {
+        data: (data.data || []) as AdminComment[],
+        hasMore: !!data.pagination?.hasMore,
+        total: data.pagination?.total ?? 0,
+      };
+    },
+    [token, search]
+  );
+
+  const {
+    items: comments,
+    setItems: setComments,
+    initialLoading,
+    loading,
+    hasMore,
+    total,
+    loadMore,
+    removeItem,
+  } = useInfiniteFetch<AdminComment>(loadComments, [search, token]);
 
   useEffect(() => {
-    if (!token) {
-      router.replace("/");
+    if (!token) router.replace("/");
+  }, [router, token]);
+
+  useEffect(() => {
+    if (comments.length === 0) {
+      setSelectedId(null);
       return;
     }
-    fetchComments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, token]);
+    if (!comments.some((c) => c.id === selectedId)) {
+      setSelectedId(comments[0].id);
+    }
+  }, [comments, selectedId]);
 
   const handleDelete = async (id: string) => {
     if (!token || !confirm("确定删除这条评论吗？")) return;
     const res = await apiFetch(`/admin/comments/${id}`, { method: "DELETE" });
     if (res.ok) {
-      setComments((prev) => prev.filter((c) => c.id !== id));
+      removeItem((c) => c.id === id);
       if (selectedId === id) setSelectedId(null);
     }
   };
@@ -116,16 +144,10 @@ export default function AdminComments() {
     }
   };
 
-  const filtered = comments.filter(
-    (c) =>
-      c.author.toLowerCase().includes(search.toLowerCase()) ||
-      c.content.toLowerCase().includes(search.toLowerCase()) ||
-      c.email.toLowerCase().includes(search.toLowerCase())
-  );
-
+  const filtered = comments;
   const selected = comments.find((c) => c.id === selectedId) || null;
 
-  if (loading) {
+  if (initialLoading) {
     return (
       <div className="divide-hairline rounded-xl bg-white dark:bg-adm-card">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -140,7 +162,7 @@ export default function AdminComments() {
       <div>
         <h2 className="text-lg font-bold text-adm-text">评论管理</h2>
         <p className="mt-1 text-sm text-adm-text-secondary">
-          共 {comments.length} 条评论
+          共 {total || comments.length} 条评论{search ? `，已加载 ${comments.length} 条匹配结果` : ""}
         </p>
       </div>
 
@@ -149,8 +171,8 @@ export default function AdminComments() {
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-adm-text-tertiary" />
         <input
           type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="搜索昵称、邮箱或内容..."
           className="w-full rounded-xl border border-adm-border bg-adm-card py-2.5 pl-10 pr-3 text-sm text-adm-text transition-colors focus:border-adm-text-secondary focus:outline-none"
         />
@@ -168,7 +190,7 @@ export default function AdminComments() {
           {/* Desktop: double-column list + detail */}
           <div className="hidden gap-3 lg:grid lg:grid-cols-[360px_1fr]">
             <div className="space-y-2 lg:max-h-[calc(100vh-16rem)] lg:overflow-y-auto lg:pr-1">
-              {filtered.map((comment) => (
+              {comments.map((comment) => (
                 <CommentListItem
                   key={comment.id}
                   comment={comment}
@@ -179,6 +201,12 @@ export default function AdminComments() {
                   }}
                 />
               ))}
+              <InfiniteScrollSentinel
+                hasMore={hasMore}
+                loading={loading}
+                onLoadMore={loadMore}
+                className="lg:py-3"
+              />
             </div>
             <div>
               {selected ? (
@@ -204,7 +232,7 @@ export default function AdminComments() {
 
           {/* Mobile: single column with inline edit */}
           <div className="space-y-2 lg:hidden">
-            {filtered.map((comment) => (
+            {comments.map((comment) => (
               <div key={`mobile-${comment.id}`}>
                 {editingId === comment.id ? (
                   <CommentEditCard
@@ -223,6 +251,12 @@ export default function AdminComments() {
                 )}
               </div>
             ))}
+            <InfiniteScrollSentinel
+              hasMore={hasMore}
+              loading={loading}
+              onLoadMore={loadMore}
+              className="lg:hidden"
+            />
           </div>
         </>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Pin, PinOff, Heart, MessageSquare } from "lucide-react";
 import { apiFetch, getToken } from "@/lib/api-fetch";
@@ -8,11 +8,11 @@ import { Post } from "@/lib/mock-data";
 import PostCard from "@/components/PostCard";
 import { PostCardSkeleton } from "@/components/Skeleton";
 import { useSiteSettings } from "@/lib/site-settings-store";
+import { useInfiniteFetch } from "@/lib/use-infinite-list";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
 
 export default function AdminPosts() {
   const router = useRouter();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [permId, setPermId] = useState<string | null>(null);
@@ -20,24 +20,37 @@ export default function AdminPosts() {
   const token = getToken();
   const fetchSettings = useSiteSettings((s) => s.fetchSettings);
 
-  const fetchPosts = () => {
-    if (!token) return;
-    setLoading(true);
-    apiFetch("/posts?limit=100")
-      .then((res) => res.json())
-      .then((data) => {
-        setPosts(data.data || []);
-      })
-      .catch(() => setPosts([]))
-      .finally(() => setLoading(false));
-  };
+  const loadPosts = useCallback(
+    async (page: number) => {
+      if (!token) return { data: [] as Post[], hasMore: false, total: 0 };
+      const res = await apiFetch(`/posts?page=${page}&limit=20`);
+      if (!res.ok) throw new Error("动态加载失败");
+      const data = await res.json();
+      return {
+        data: (data.data || []) as Post[],
+        hasMore: !!data.pagination?.hasMore,
+        total: data.pagination?.total ?? 0,
+      };
+    },
+    [token]
+  );
+
+  const {
+    items: posts,
+    setItems: setPosts,
+    initialLoading,
+    loading,
+    hasMore,
+    total,
+    loadMore,
+    removeItem,
+  } = useInfiniteFetch<Post>(loadPosts, [token]);
 
   useEffect(() => {
     if (!token) {
       router.replace("/");
       return;
     }
-    fetchPosts();
     fetchSettings();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, token]);
@@ -48,7 +61,7 @@ export default function AdminPosts() {
     try {
       const res = await apiFetch(`/posts/${id}`, { method: "DELETE" });
       if (res.ok) {
-        setPosts((prev) => prev.filter((p) => p.id !== id));
+        removeItem((p) => p.id === id);
       } else {
         alert("删除失败");
       }
@@ -110,7 +123,7 @@ export default function AdminPosts() {
     }
   };
 
-  if (loading) {
+  if (initialLoading) {
     return (
       <div className="divide-hairline rounded-xl bg-white dark:bg-adm-card">
         {Array.from({ length: 4 }).map((_, i) => (
@@ -125,7 +138,7 @@ export default function AdminPosts() {
       <div>
         <h2 className="text-lg font-bold text-adm-text">动态管理</h2>
         <p className="mt-1 text-sm text-adm-text-secondary">
-          共 {posts.length} 条动态（发布请使用顶栏「发表动态」按钮）
+          共 {total || posts.length} 条动态（发布请使用顶栏「发表动态」按钮）
         </p>
       </div>
 
@@ -151,6 +164,7 @@ export default function AdminPosts() {
           ))}
         </div>
       )}
+      <InfiniteScrollSentinel hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
     </div>
   );
 }

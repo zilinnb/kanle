@@ -4,6 +4,7 @@ import { Film, Star } from "lucide-react";
 import type { PostDouban } from "@/lib/mock-data";
 import { getImageUrl } from "@/lib/site-settings-store";
 import LazyImage from "@/components/LazyImage";
+import ArticleDoubanCard from "./ArticleDoubanCard";
 
 const STATUS_STYLES: Record<string, string> = {
   collect: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400",
@@ -20,18 +21,11 @@ interface DoubanEmbedCardProps {
    * - "feed"：影单风格放大版，竖版海报+标题+评分星星+状态标签，用于首页动态
    */
   variant?: "article" | "feed";
+  /** 发布预览等场景：横向铺满父容器 */
+  fullWidth?: boolean;
 }
 
-export default function DoubanEmbedCard({ item, className, variant = "article" }: DoubanEmbedCardProps) {
-  const descParts: string[] = [];
-  if (item.rating > 0) {
-    descParts.push(`★ ${item.rating}`);
-  }
-  if (item.statusLabel) {
-    descParts.push(item.statusLabel);
-  }
-  const desc = descParts.join(" · ") || item.intro || "";
-
+export default function DoubanEmbedCard({ item, className, variant = "article", fullWidth = false }: DoubanEmbedCardProps) {
   if (variant === "feed") {
     // 首页动态样式：影单风格，与链接卡片/音乐卡片尺寸一致
     return (
@@ -39,7 +33,7 @@ export default function DoubanEmbedCard({ item, className, variant = "article" }
         href={item.link}
         target="_blank"
         rel="noopener noreferrer"
-        className={`mt-2 flex w-full max-w-[240px] items-stretch overflow-hidden rounded-[8px] bg-[#f2f2f2] transition-colors hover:bg-[#eaeaea] active:bg-[#e0e0e0] dark:bg-[#2a2a30] dark:hover:bg-[#33333a] dark:active:bg-[#3a3a42] md:max-w-[280px] ${className || ""}`}
+        className={`mt-2 flex w-full items-stretch overflow-hidden rounded-[8px] bg-[#f2f2f2] transition-colors hover:bg-[#eaeaea] active:bg-[#e0e0e0] dark:bg-[#2a2a30] dark:hover:bg-[#33333a] dark:active:bg-[#3a3a42] ${fullWidth ? "max-w-none" : "max-w-[240px] md:max-w-[280px]"} ${className || ""}`}
       >
         {/* 左侧竖版海报 */}
         <div className="flex h-[72px] w-[48px] shrink-0 items-center justify-center overflow-hidden bg-black/[0.02] dark:bg-white/[0.02] md:h-[80px] md:w-[54px]">
@@ -88,33 +82,15 @@ export default function DoubanEmbedCard({ item, className, variant = "article" }
     );
   }
 
-  // 文章正文样式：使用 link-card CSS 类
+  // 文章正文 / 文章编辑器预览：铺满内容宽度的大影单卡片
   return (
     <a
       href={item.link}
       target="_blank"
       rel="noopener noreferrer"
-      className={`link-card ${className || ""}`}
+      className={`group my-3 block w-full no-underline ${className || ""}`}
     >
-      {item.cover ? (
-        <span className="link-card-image">
-          <LazyImage
-            src={getImageUrl(item.cover)}
-            alt=""
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = "none";
-            }}
-          />
-        </span>
-      ) : (
-        <span className="link-card-image link-card-image-placeholder">
-          <Film className="h-5 w-5" />
-        </span>
-      )}
-      <span className="link-card-body">
-        <span className="link-card-title">{item.title}</span>
-        {desc && <span className="link-card-desc">{desc}</span>}
-      </span>
+      <ArticleDoubanCard item={item} />
     </a>
   );
 }

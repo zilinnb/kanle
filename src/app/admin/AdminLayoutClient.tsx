@@ -7,6 +7,7 @@ import { LayoutDashboard, FileText, BookText, User, LogOut, MessageCircle, PenLi
 import Image from "next/image";
 import EditPostModal from "@/components/EditPostModal";
 import ThemeToggleButton from "@/components/admin/ThemeToggleButton";
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
 import AdminMusicPlayer from "@/components/admin/AdminMusicPlayer";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { useSiteSettings } from "@/lib/site-settings-store";
@@ -67,13 +68,54 @@ export default function AdminLayoutClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
+  // Ctrl/Cmd + S 保存当前后台页面的设置
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+
+      const explicit = Array.from(
+        document.querySelectorAll<HTMLButtonElement>("[data-admin-save]")
+      ).find((btn) => !btn.disabled && btn.offsetParent !== null);
+      if (explicit) {
+        explicit.click();
+        return;
+      }
+
+      const fallback = Array.from(
+        document.querySelectorAll<HTMLButtonElement>("button")
+      ).find(
+        (btn) =>
+          !btn.disabled &&
+          btn.offsetParent !== null &&
+          /^(保存设置|保存资料|保存背景音乐|保存邮件配置|保存)$/.test(
+            (btn.textContent || "").trim()
+          )
+      );
+      fallback?.click();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-adm-bg">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-          <p className="text-sm text-adm-text-secondary">加载中...</p>
-        </div>
+      <div className="flex min-h-screen bg-adm-bg">
+        <aside className="hidden w-60 shrink-0 border-r border-adm-border bg-adm-card p-4 md:block">
+          <div className="animate-breathe mb-6 h-8 w-24 rounded-lg bg-black/[0.06] dark:bg-white/[0.08]" />
+          <div className="space-y-4">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div
+                key={i}
+                className="animate-breathe h-8 rounded-lg bg-black/[0.05] dark:bg-white/[0.06]"
+              />
+            ))}
+          </div>
+        </aside>
+        <main className="min-w-0 flex-1 p-4 md:p-8">
+          <AdminPageSkeleton rows={6} />
+        </main>
       </div>
     );
   }

@@ -94,6 +94,9 @@ export default function AdminMedia() {
   const [selected, setSelected] = useState<MediaItem | null>(null);
   const [copied, setCopied] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchMedia = useCallback(async () => {
@@ -115,6 +118,10 @@ export default function AdminMedia() {
   useEffect(() => {
     fetchMedia();
   }, [fetchMedia]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [page, category]);
 
   const handleUpload = useCallback(async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -200,6 +207,67 @@ export default function AdminMedia() {
       setDeleting(false);
     }
   };
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const allCurrentSelected =
+    media.length > 0 && media.every((item) => selectedIds.has(item.id));
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (media.every((item) => next.has(item.id))) {
+        media.forEach((item) => next.delete(item.id));
+      } else {
+        media.forEach((item) => next.add(item.id));
+      }
+      return next;
+    });
+  }, [media]);
+
+  const handleBatchDelete = useCallback(async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    if (!confirm(`确定删除已选的 ${ids.length} 个媒体文件吗？此操作不可恢复。`)) return;
+
+    setBatchDeleting(true);
+    try {
+      const res = await apiFetch("/media/batch-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "批量删除失败");
+
+      setImportMsg(
+        `已删除 ${data.deleted || 0} 个媒体文件${
+          data.failed ? `，${data.failed} 个删除失败` : ""
+        }`
+      );
+      setTimeout(() => setImportMsg(null), 4000);
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      setSelected(null);
+      if (media.length <= ids.length && page > 1) {
+        setPage(page - 1);
+      } else {
+        fetchMedia();
+      }
+    } catch (err: any) {
+      setImportMsg(err?.message || "批量删除失败");
+      setTimeout(() => setImportMsg(null), 4000);
+    } finally {
+      setBatchDeleting(false);
+    }
+  }, [selectedIds, media.length, page, fetchMedia]);
 
   const handleCopyUrl = (url: string) => {
     const absolute = toAbsoluteUrl(url);
@@ -299,13 +367,64 @@ export default function AdminMedia() {
         })}
       </div>
 
+      {/* 批量管理 */}
+      {!selectMode ? (
+        media.length > 0 && (
+          <div className="mb-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSelectMode(true)}
+              className="rounded-lg border border-adm-border bg-adm-card px-3 py-1.5 text-sm font-medium text-adm-text-secondary transition-colors hover:bg-adm-hover"
+            >
+              批量选择
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-adm-border bg-adm-card px-3 py-2">
+          <span className="mr-1 text-sm text-adm-text-secondary">
+            已选 {selectedIds.size} 个
+          </span>
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            className="rounded-md border border-adm-border px-2.5 py-1 text-xs font-medium text-adm-text-secondary transition-colors hover:bg-adm-hover"
+          >
+            {allCurrentSelected ? "取消全选" : "全选当前页"}
+          </button>
+          <button
+            type="button"
+            onClick={handleBatchDelete}
+            disabled={selectedIds.size === 0 || batchDeleting}
+            className="flex items-center gap-1.5 rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {batchDeleting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="h-3.5 w-3.5" />
+            )}
+            删除已选
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectMode(false);
+              setSelectedIds(new Set());
+            }}
+            className="rounded-md px-2.5 py-1 text-xs font-medium text-adm-text-tertiary transition-colors hover:bg-adm-hover"
+          >
+            退出批量
+          </button>
+        </div>
+      )}
+
       {/* 媒体网格 */}
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {Array.from({ length: 12 }).map((_, i) => (
             <div
               key={i}
-              className="aspect-square animate-pulse rounded-lg bg-adm-input"
+              className="aspect-square animate-breathe rounded-lg bg-adm-input"
             />
           ))}
         </div>
@@ -322,6 +441,9 @@ export default function AdminMedia() {
               <MediaCard
                 key={item.id}
                 item={item}
+                selectMode={selectMode}
+                selected={selectedIds.has(item.id)}
+                onToggleSelect={() => toggleSelect(item.id)}
                 onClick={() => setSelected(item)}
               />
             ))}
@@ -368,7 +490,19 @@ export default function AdminMedia() {
 }
 
 /** 媒体卡片 */
-function MediaCard({ item, onClick }: { item: MediaItem; onClick: () => void }) {
+function MediaCard({
+  item,
+  onClick,
+  selectMode,
+  selected,
+  onToggleSelect,
+}: {
+  item: MediaItem;
+  onClick: () => void;
+  selectMode: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
   const Icon = getMediaIcon(item.category);
   const isImage = item.category === "image";
   const isVideo = item.category === "video";
@@ -378,9 +512,25 @@ function MediaCard({ item, onClick }: { item: MediaItem; onClick: () => void }) 
 
   return (
     <button
-      onClick={onClick}
-      className="group relative aspect-square overflow-hidden rounded-lg border border-adm-border bg-adm-card transition-colors hover:border-adm-primary"
+      onClick={() => {
+        if (selectMode) onToggleSelect();
+        else onClick();
+      }}
+      className={`group relative aspect-square overflow-hidden rounded-lg border bg-adm-card transition-colors hover:border-adm-primary ${
+        selected ? "border-adm-primary ring-2 ring-adm-primary/40" : "border-adm-border"
+      }`}
     >
+      {selectMode && (
+        <span
+          className={`absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 shadow-sm ${
+            selected
+              ? "border-adm-primary bg-adm-primary text-adm-primary-text"
+              : "border-white/80 bg-black/25 text-transparent"
+          }`}
+        >
+          <Check className="h-3 w-3" strokeWidth={3} />
+        </span>
+      )}
       {/* 缩略图 / 图标 */}
       {isImage ? (
         <img

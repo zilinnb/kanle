@@ -810,11 +810,9 @@ export default function ImageViewer({
       {/* 图片层（始终存在，可缩放/拖拽；实况视频播放时淡出） */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {!closing && (!loaded || (playLive && !videoLoaded)) && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span className="relative flex h-14 w-14 items-center justify-center">
-            <span className="absolute inset-0 rounded-full bg-white/10 animate-breathe" />
-            <span className="relative h-2.5 w-2.5 rounded-full bg-white/90 animate-breathe" />
-          </span>
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+          {/* 与视频加载一致：整层轻微呼吸，不再显示单点 */}
+          <div className="kanle-video-breathe absolute inset-0" />
         </div>
       )}
 

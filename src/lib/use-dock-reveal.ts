@@ -14,6 +14,10 @@ export function useDockReveal() {
   useEffect(() => {
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     let initialTimer: ReturnType<typeof setTimeout> | null = null;
+    let bounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastScrollY: number | null = null;
+    let lastScrollAt = 0;
+    const rootEl = document.documentElement;
 
     const reveal = () => {
       if (initialTimer) {
@@ -23,6 +27,29 @@ export function useDockReveal() {
       setScrolling(true);
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => setScrolling(false), 900);
+    };
+
+    const onScroll = () => {
+      reveal();
+      const now = performance.now();
+      const scrollRoot = document.getElementById("scroll-root");
+      const y =
+        scrollRoot && scrollRoot.scrollHeight > scrollRoot.clientHeight
+          ? scrollRoot.scrollTop
+          : window.scrollY;
+      if (lastScrollY !== null && now > lastScrollAt) {
+        const delta = y - lastScrollY;
+        const velocity = Math.max(-2.4, Math.min(2.4, delta / Math.max(16, now - lastScrollAt)));
+        // 滚动越快，圆球滞后弹动越明显；反向滚动时弹动方向也反向。
+        const bounce = Math.max(-11, Math.min(11, velocity * 7));
+        rootEl.style.setProperty("--kanle-dock-bounce", `${bounce}px`);
+        if (bounceTimer) clearTimeout(bounceTimer);
+        bounceTimer = setTimeout(() => {
+          rootEl.style.setProperty("--kanle-dock-bounce", "0px");
+        }, 140);
+      }
+      lastScrollY = y;
+      lastScrollAt = now;
     };
 
     const onMove = (event: MouseEvent) => {
@@ -39,8 +66,8 @@ export function useDockReveal() {
     const onLeave = () => setSideHovered(false);
 
     const root = document.getElementById("scroll-root");
-    root?.addEventListener("scroll", reveal, { passive: true });
-    window.addEventListener("scroll", reveal, { passive: true });
+    root?.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("mousemove", onMove, { passive: true });
     document.documentElement.addEventListener("mouseleave", onLeave);
 
@@ -48,12 +75,14 @@ export function useDockReveal() {
     initialTimer = setTimeout(() => setScrolling(false), 2400);
 
     return () => {
-      root?.removeEventListener("scroll", reveal);
-      window.removeEventListener("scroll", reveal);
+      root?.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("mousemove", onMove);
       document.documentElement.removeEventListener("mouseleave", onLeave);
       if (idleTimer) clearTimeout(idleTimer);
       if (initialTimer) clearTimeout(initialTimer);
+      if (bounceTimer) clearTimeout(bounceTimer);
+      rootEl.style.removeProperty("--kanle-dock-bounce");
     };
   }, []);
 

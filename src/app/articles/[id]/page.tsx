@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
 import ProfileTopBar from "@/components/profile/ProfileTopBar";
-import DesktopDecorations from "@/components/DesktopDecorations";
 import SidebarMode from "@/components/SidebarMode";
 import ArticleTOC from "@/components/ArticleTOC";
 import ArticleAISummary from "@/components/ArticleAISummary";
@@ -9,6 +8,7 @@ import FloatingActions from "@/components/FloatingActions";
 import Footer from "@/components/Footer";
 import DesktopFooter from "@/components/DesktopFooter";
 import EditPostModal from "@/components/EditPostModal";
+import PathScrollMemory from "@/components/PathScrollMemory";
 import ArticleReader from "@/components/article/ArticleReader";
 import ProfileFadeIn from "@/components/profile/ProfileFadeIn";
 import { owner as fallbackOwner, User, Post } from "@/lib/mock-data";
@@ -17,12 +17,12 @@ import { getMinimalMode } from "@/lib/get-minimal-mode";
 
 const API_URL = getApiUrl();
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 async function getPost(id: string): Promise<Post | null> {
   try {
-    const res = await fetch(`${API_URL}/posts/${id}?_=${Date.now()}`, {
-      cache: "no-store",
+    const res = await fetch(`${API_URL}/posts/${id}`, {
+      next: { revalidate: 60 },
     });
     if (!res.ok) return null;
     return res.json();
@@ -33,12 +33,17 @@ async function getPost(id: string): Promise<Post | null> {
 
 async function getOwner(): Promise<User> {
   try {
-    const res = await fetch(`${API_URL}/users/owner?_=${Date.now()}`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/users/owner`, { next: { revalidate: 60 } });
     if (!res.ok) return fallbackOwner;
     return await res.json();
   } catch {
     return fallbackOwner;
   }
+}
+
+export function generateStaticParams() {
+  // 详情页按需 ISR：首次访问生成并缓存，后续命中边缘缓存
+  return [];
 }
 
 export async function generateMetadata({
@@ -62,8 +67,7 @@ export default async function ArticleDetailPage({
   if (!post) notFound();
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-wechat-white md:bg-wechat-bg">
-      <DesktopDecorations />
+    <div className="relative min-h-screen overflow-x-hidden bg-wechat-white md:bg-transparent">
 
       <div className="md:pt-6">
         <div
@@ -73,7 +77,7 @@ export default async function ArticleDetailPage({
           <div className="w-full bg-wechat-white">
           <ProfileTopBar surfaceColor="white" initialBgAlpha={1} />
 
-          <main className="relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-24 pt-12 md:min-h-[calc(100vh-84px)] md:pb-12">
+          <main className="page-content-transition relative flex min-h-[calc(100vh-3rem)] w-full flex-col bg-wechat-white pb-24 pt-12 md:min-h-[calc(100vh-84px)] md:pb-12">
             <ProfileFadeIn>
               <div className="flex-1">
                 <ArticleReader post={post} />
@@ -95,6 +99,7 @@ export default async function ArticleDetailPage({
       <FloatingActions liftAboveBottomBar />
       <DesktopFooter />
       <EditPostModal />
+      <PathScrollMemory />
     </div>
   );
 }

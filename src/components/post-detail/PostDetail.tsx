@@ -19,9 +19,11 @@ import VideoPlayer from "@/components/VideoPlayer";
 import InteractionBubble from "@/components/InteractionBubble";
 import ActionMenu from "@/components/ActionMenu";
 import CommentSection from "@/components/CommentSection";
+import PendingCommentsBar from "@/components/PendingCommentsBar";
 import LazyImage from "@/components/LazyImage";
 import DoubanEmbedCard from "@/components/article/DoubanEmbedCard";
 import { getApiUrl } from "@/lib/api-fetch";
+import { captureScrollAnchor, restoreScrollAnchor } from "@/lib/scroll-anchor";
 
 const API_URL = getApiUrl();
 
@@ -64,6 +66,7 @@ export default function PostDetail({ post }: PostDetailProps) {
   const [pinned, setPinned] = useState(!!post.pinned);
   const [showComments, setShowComments] = useState(false);
   const commentSectionRef = useRef<HTMLDivElement>(null);
+  const commentAnchorRef = useRef<number | null>(null);
   const openEdit = useEditPost((s) => s.open);
 
   const activePostId = useMusicPlayer((s) => s.activePostId);
@@ -221,13 +224,16 @@ export default function PostDetail({ post }: PostDetailProps) {
   };
 
   const handleCommentClick = () => {
-    setShowComments((prev) => {
-      if (!prev) {
-        requestAnimationFrame(() => {
-          commentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-        });
-      }
-      return !prev;
+    if (showComments) {
+      const anchor = commentAnchorRef.current;
+      setShowComments(false);
+      requestAnimationFrame(() => restoreScrollAnchor(commentSectionRef.current, anchor));
+      return;
+    }
+    commentAnchorRef.current = captureScrollAnchor(commentSectionRef.current);
+    setShowComments(true);
+    requestAnimationFrame(() => {
+      commentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   };
 
@@ -279,7 +285,7 @@ export default function PostDetail({ post }: PostDetailProps) {
           fill
           className="object-cover"
           sizes="44px"
-          unoptimized={authorAvatar.endsWith(".svg") || isCdnUrl(authorAvatar)}
+          unoptimized
         />
       </Link>
 
@@ -427,6 +433,8 @@ export default function PostDetail({ post }: PostDetailProps) {
         </div>
 
         {/* Likes (text) + Comments — 微信朋友圈详情风格 */}
+        <PendingCommentsBar postId={post.id} />
+
         {(likes.length > 0 || comments.length > 0) && (
           <div className="mt-2">
             <InteractionBubble
@@ -436,6 +444,7 @@ export default function PostDetail({ post }: PostDetailProps) {
               showAvatars
               onReply={(commentId) => {
                 setReplyTo(commentId);
+                if (!showComments) commentAnchorRef.current = captureScrollAnchor(commentSectionRef.current);
                 setShowComments(true);
                 requestAnimationFrame(() => {
                   commentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

@@ -1,5 +1,9 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
+import { useProgressiveList } from "@/lib/use-infinite-list";
+
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -36,6 +40,7 @@ interface RssSource {
   desc: string;
   sort: number;
   articleCount: number;
+  isVisible: boolean;
 }
 
 interface FormState {
@@ -43,9 +48,10 @@ interface FormState {
   url: string;
   desc: string;
   avatar: string;
+  isVisible: boolean;
 }
 
-const EMPTY_FORM: FormState = { name: "", url: "", desc: "", avatar: "" };
+const EMPTY_FORM: FormState = { name: "", url: "", desc: "", avatar: "", isVisible: true };
 
 /**
  * 解析订阅源头像为最终 URL：
@@ -64,6 +70,11 @@ function resolveSourceAvatar(source: { avatar?: string }, size = 96): string {
 export default function AdminRss() {
   const router = useRouter();
   const [sources, setSources] = useState<RssSource[]>([]);
+  const {
+    visibleItems: visibleSources,
+    hasMore: hasMoreSources,
+    loadMore: loadMoreSources,
+  } = useProgressiveList(sources, 20);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -117,6 +128,7 @@ export default function AdminRss() {
       url: source.url,
       desc: source.desc,
       avatar: (source.avatar || "").trim(),
+      isVisible: source.isVisible !== false,
     });
     setEditingId(source.id);
     setShowForm(true);
@@ -193,11 +205,7 @@ export default function AdminRss() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   return (
@@ -435,6 +443,19 @@ export default function AdminRss() {
             />
           </div>
 
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-adm-border bg-adm-input px-3 py-2.5">
+            <input
+              type="checkbox"
+              id="rssIsVisible"
+              checked={form.isVisible}
+              onChange={(e) => setForm({ ...form, isVisible: e.target.checked })}
+              className="h-4 w-4 rounded border-adm-border text-adm-primary focus:ring-adm-primary"
+            />
+            <label htmlFor="rssIsVisible" className="text-sm text-adm-text">
+              在前台友圈展示这个订阅源
+            </label>
+          </div>
+
           <div className="mt-5 flex gap-2">
             <button
               type="submit"
@@ -465,7 +486,7 @@ export default function AdminRss() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {sources.map((source) => (
+          {visibleSources.map((source) => (
             <div
               key={source.id}
               className="flex items-center gap-3 rounded-xl border border-adm-border bg-adm-card p-4 transition-colors hover:border-adm-text-tertiary"
@@ -490,6 +511,11 @@ export default function AdminRss() {
                 <p className="truncate text-sm font-medium text-adm-text">
                   {source.name}
                 </p>
+                {!source.isVisible && (
+                  <span className="shrink-0 rounded-full bg-adm-danger-bg px-1.5 py-0.5 text-[10px] text-adm-danger">
+                    隐藏
+                  </span>
+                )}
                 {source.desc && (
                   <p className="truncate text-xs text-adm-text-tertiary">{source.desc}</p>
                 )}
@@ -508,6 +534,20 @@ export default function AdminRss() {
               </div>
               <div className="flex shrink-0 gap-1">
                 <button
+                  onClick={async () => {
+                    await apiFetch(`/rss/sources/${source.id}`, {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ isVisible: !source.isVisible }),
+                    });
+                    fetchSources();
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-xs text-adm-text-tertiary transition-colors hover:bg-adm-card-hover hover:text-adm-text-secondary"
+                  title={source.isVisible ? "隐藏" : "展示"}
+                >
+                  {source.isVisible ? "隐" : "显"}
+                </button>
+                <button
                   onClick={() => startEdit(source)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-adm-text-tertiary transition-colors hover:bg-adm-card-hover hover:text-adm-text-secondary"
                 >
@@ -524,6 +564,12 @@ export default function AdminRss() {
           ))}
         </div>
       )}
+
+      <InfiniteScrollSentinel
+        hasMore={hasMoreSources}
+        loading={false}
+        onLoadMore={loadMoreSources}
+      />
 
       <ConfirmDialog
         open={!!confirmDeleteId}

@@ -9,5 +9,8 @@ export async function POST(request: NextRequest) {
   }
   revalidatePath("/", "layout");
   revalidatePath("/archives", "layout");
+  // 详情页是动态路由：触发后由下次访问按需重新生成
+  revalidatePath("/articles/[id]", "page");
+  revalidatePath("/moments/[id]", "page");
   return NextResponse.json({ revalidated: true, now: Date.now() });
 }

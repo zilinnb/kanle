@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
 import { Film, Book, Music, Search, Star, X } from "lucide-react";

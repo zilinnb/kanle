@@ -20,8 +20,10 @@ import { VideoEmbed } from "./editor/nodes/video-embed";
 import { DoubanEmbed } from "./editor/nodes/douban-embed";
 import { ArticleEmbed } from "./editor/nodes/article-embed";
 import { LinkCardNode } from "./editor/nodes/link-card";
+import { RichHtml } from "./editor/nodes/rich-html";
+import { Fragment } from "@tiptap/pm/model";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
-import type { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection } from "@tiptap/pm/state";
 import { ImageGroup, countToLayout, layoutMaxImages, type ImageGroupItem, type ImageGroupLayout } from "./editor/nodes/image-group";
 import { SlashCommand } from "./editor/slash-command/slash-command";
 import { TrailingParagraph } from "./editor/extensions/trailing-paragraph";
@@ -39,6 +41,12 @@ import DoubanPicker from "./DoubanPicker";
 import { uploadImage, toAbsoluteUrl } from "@/lib/upload";
 import { markdownToHtml } from "@/lib/markdown";
 import { normalizeInlineEmoji } from "@/lib/emoji";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { localizePastedImages, shouldPasteAsRichHtml } from "@/lib/rich-html";
+import {
+  clearRichInsertionCaret,
+  getRichInsertionCaret,
+} from "@/lib/rich-caret";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import type { PostMusic, PostVideo, PostDouban, LinkCard } from "@/lib/mock-data";
 
@@ -182,6 +190,7 @@ export default function ArticleEditor({
       DoubanEmbed,
       ArticleEmbed,
       LinkCardNode,
+      RichHtml,
       ImageGroup,
       SlashCommand,
       TrailingParagraph,
@@ -207,7 +216,37 @@ export default function ArticleEditor({
           }
         }
 
-        if (imageFiles.length === 0) return false;
+        // 秀米 / 135 / 微信公众号的整篇复杂排版：
+        // 作为独立的富文本块原样保留，避免 Tiptap 拆散 section 和样式。
+        // 粘贴时把第三方图片转存到本站媒体库，避免原图床失效。
+        if (imageFiles.length === 0) {
+          const pasteHtml = clipboardData.getData("text/html");
+          if (pasteHtml && shouldPasteAsRichHtml(pasteHtml)) {
+            event.preventDefault();
+            const tk = tokenRef.current;
+            setUploading(true);
+            void (async () => {
+              try {
+                const localized = tk
+                  ? await localizePastedImages(pasteHtml, tk)
+                  : pasteHtml;
+                const safeHtml = sanitizeHtml(localized);
+                if (!safeHtml.trim()) return;
+                const { state } = view;
+                const richNode = state.schema.nodes.richHtml.create({
+                  html: safeHtml,
+                });
+                view.dispatch(
+                  state.tr.replaceSelectionWith(richNode).scrollIntoView()
+                );
+              } finally {
+                setUploading(false);
+              }
+            })();
+            return true;
+          }
+          return false;
+        }
 
         event.preventDefault();
         const tk = tokenRef.current;
@@ -329,6 +368,101 @@ export default function ArticleEditor({
     },
   });
 
+  /**
+   * 富文本块是可编辑的 atom；当光标还停留在被选中的富文本块上时，
+   * 直接 insertContent 会把整个富文本块替换掉，导致文章消失。
+   * 这里统一把插入位置改到富文本块之后，并补一个空段落。
+   */
+  const insertContentSafely = useCallback(
+    (content: unknown) => {
+      if (!editor) return;
+      const { state, schema } = editor;
+      const payload = content as any;
+
+      const contentNode = (() => {
+        if (payload?.type === "text") {
+          const marks = (payload.marks || [])
+            .map((mark: any) => schema.marks[mark.type]?.create(mark.attrs))
+            .filter(Boolean);
+          return schema.nodes.paragraph.create(
+            null,
+            schema.text(String(payload.text || ""), marks)
+          );
+        }
+        return schema.nodeFromJSON(payload);
+      })();
+
+      // 光标位于富文本块内部：把富文本在光标处拆成前后两段，
+      // 视频/音乐/图片插在中间，文章其余内容完整保留。
+      const caret = getRichInsertionCaret(editor);
+      if (caret) {
+        const currentNode = state.doc.nodeAt(caret.nodePos);
+        if (currentNode?.type.name === "richHtml") {
+          const children: PMNode[] = [];
+          if (caret.beforeHtml.trim()) {
+            children.push(schema.nodes.richHtml.create({ html: caret.beforeHtml }));
+          }
+          children.push(contentNode);
+          if (caret.afterHtml.trim()) {
+            children.push(schema.nodes.richHtml.create({ html: caret.afterHtml }));
+          } else {
+            children.push(schema.nodes.paragraph.create());
+          }
+          const tr = state.tr.replaceWith(
+            caret.nodePos,
+            caret.nodePos + currentNode.nodeSize,
+            Fragment.fromArray(children)
+          );
+          editor.view.dispatch(tr.scrollIntoView());
+          clearRichInsertionCaret(editor);
+          return;
+        }
+      }
+
+      const selection = state.selection;
+      // 选中任何块级节点时，不覆盖它，而是插到它后面
+      if (selection instanceof NodeSelection) {
+        editor
+          .chain()
+          .insertContentAt(selection.to, [contentNode.toJSON(), { type: "paragraph" }])
+          .focus()
+          .run();
+        return;
+      }
+      editor.chain().focus().insertContent(contentNode.toJSON()).run();
+    },
+    [editor]
+  );
+
+  /**
+   * 光标在秀米富文本内部时，表格/代码块必须走 insertContentSafely，
+   * 先按光标把富文本拆成前后两段，再插入真正的 Tiptap 块节点。
+   */
+  const handleInsertRichBlock = useCallback(
+    (kind: "table" | "codeBlock"): boolean => {
+      if (!editor || !getRichInsertionCaret(editor)) return false;
+      if (kind === "table") {
+        const cell = (type: "tableHeader" | "tableCell") => ({
+          type,
+          content: [{ type: "paragraph" }],
+        });
+        const rows = Array.from({ length: 3 }, (_, r) => ({
+          type: "tableRow",
+          content: Array.from({ length: 3 }, () => cell(r === 0 ? "tableHeader" : "tableCell")),
+        }));
+        insertContentSafely({ type: "table", content: rows });
+        return true;
+      }
+      insertContentSafely({
+        type: "codeBlock",
+        attrs: { language: "plaintext" },
+        content: [],
+      });
+      return true;
+    },
+    [editor, insertContentSafely]
+  );
+
   // Sync external value changes to editor (e.g., when loading article for editing)
   useEffect(() => {
     if (!editor) return;
@@ -359,11 +493,11 @@ export default function ArticleEditor({
       if (!url) return;
       const finalUrl = url.startsWith("http") ? url : `https://${url}`;
       if (editor.state.selection.empty) {
-        editor.chain().focus().insertContent({
+        insertContentSafely({
           type: "text",
           text: finalUrl,
           marks: [{ type: "link", attrs: { href: finalUrl, target: "_blank", rel: "noopener noreferrer" } }],
-        }).run();
+        });
       } else {
         editor.chain().focus().setLink({ href: finalUrl, target: "_blank", rel: "noopener noreferrer" }).run();
       }
@@ -403,10 +537,10 @@ export default function ArticleEditor({
       setUploading(true);
       try {
         const url = await uploadImage(file, token);
-        editor.chain().focus().setImage({
-          src: url,
-          alt: "",
-        } as any).run();
+        insertContentSafely({
+          type: "image",
+          attrs: { src: url, alt: "" },
+        });
         // Apply style via setAttributes (CustomImage supports style attr)
         // The style is applied through the image node's style attribute
       } catch (err) {
@@ -421,10 +555,10 @@ export default function ArticleEditor({
   // Insert image group
   const handleInsertImageGroup = useCallback(() => {
     if (!editor) return;
-    editor.chain().focus().insertContent({
+    insertContentSafely({
       type: "imageGroup",
       attrs: { images: [], layout: "triple" },
-    }).run();
+    });
   }, [editor]);
 
   const onFileChange = useCallback(
@@ -449,10 +583,10 @@ export default function ArticleEditor({
   const handleMusicConfirm = useCallback(
     (music: PostMusic) => {
       if (!editor) return;
-      editor.chain().focus().insertContent({
+      insertContentSafely({
         type: "musicEmbed",
         attrs: { payload: encodePayload(music) },
-      }).run();
+      });
       setShowMusicPanel(false);
     },
     [editor]
@@ -461,10 +595,10 @@ export default function ArticleEditor({
   const handleVideoConfirm = useCallback(
     (video: PostVideo) => {
       if (!editor) return;
-      editor.chain().focus().insertContent({
+      insertContentSafely({
         type: "videoEmbed",
         attrs: { payload: encodePayload(video) },
-      }).run();
+      });
       setShowVideoPanel(false);
     },
     [editor]
@@ -473,10 +607,10 @@ export default function ArticleEditor({
   const handleDoubanSelect = useCallback(
     (item: PostDouban) => {
       if (!editor) return;
-      editor.chain().focus().insertContent({
+      insertContentSafely({
         type: "doubanEmbed",
         attrs: { payload: encodePayload(item) },
-      }).run();
+      });
       setShowDoubanPicker(false);
     },
     [editor]
@@ -485,10 +619,10 @@ export default function ArticleEditor({
   const handleArticleSelect = useCallback(
     (article: ArticleEmbedData) => {
       if (!editor) return;
-      editor.chain().focus().insertContent({
+      insertContentSafely({
         type: "articleEmbed",
         attrs: { payload: encodePayload(article) },
-      }).run();
+      });
       setShowArticlePicker(false);
     },
     [editor]
@@ -497,7 +631,7 @@ export default function ArticleEditor({
   const handleLinkCardConfirm = useCallback(
     (card: LinkCard) => {
       if (!editor) return;
-      editor.chain().focus().insertContent({
+      insertContentSafely({
         type: "linkCard",
         attrs: {
           href: card.url,
@@ -506,7 +640,7 @@ export default function ArticleEditor({
           image: card.image ? toAbsoluteUrl(card.image) : "",
           siteName: card.siteName || "",
         },
-      }).run();
+      });
       setShowLinkCardPanel(false);
     },
     [editor]
@@ -528,6 +662,7 @@ export default function ArticleEditor({
           onOpenArticle={() => setShowArticlePicker(true)}
           onOpenImagePicker={() => fileInputRef.current?.click()}
           onInsertImageGroup={handleInsertImageGroup}
+          onInsertRichBlock={handleInsertRichBlock}
         />
 
         {/* Editor area / Source mode */}

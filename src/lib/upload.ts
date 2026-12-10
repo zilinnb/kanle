@@ -121,6 +121,27 @@ export async function uploadImage(file: File, token: string): Promise<string> {
   return data.url;
 }
 
+/**
+ * 把第三方图片转存到本站媒体库。
+ * 用于富文本粘贴：秀米/公众号等外链图片不能长期依赖原图床。
+ */
+export async function uploadRemoteImage(url: string, token: string): Promise<string> {
+  const res = await fetch(`${API_URL}/upload/remote`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: "图片转存失败" }));
+    throw new Error(err.message || "图片转存失败");
+  }
+  const data = await res.json();
+  return data.url;
+}
+
 /** 上传视频（背景视频等），返回 /uploads/... 相对路径或 CDN 绝对地址。 */
 export async function uploadVideo(file: File, token: string): Promise<string> {
   const form = new FormData();

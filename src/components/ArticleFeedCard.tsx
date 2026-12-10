@@ -19,6 +19,7 @@ export default function ArticleFeedCard({ post }: ArticleFeedCardProps) {
   return (
     <article
       className="cursor-pointer border-b border-wechat-border px-4 py-4 transition-colors hover:bg-wechat-bg/50 dark:hover:bg-white/[0.02]"
+      data-route-loading="article"
       onClick={() => router.push(detailUrl)}
     >
       {/* 文章标识 */}

@@ -297,16 +297,21 @@ export default function ImageGrid({ images }: ImageGridProps) {
 
   // ===== Single image =====
   if (displayCount === 1) {
+    const img = display[0];
+    const live = isLivePhoto(img);
     const ratio = singleRatio ?? 4 / 3;
     const isLandscape = ratio >= 1;
-    const widthValue = isLandscape
-      ? "min(100%, var(--single-img-max, 280px))"
-      : `min(100%, calc(var(--single-img-height, 240px) * ${ratio}))`;
+    // 实况图用更小的单独尺寸，普通单图保持原比例
+    const widthValue = live
+      ? isLandscape
+        ? "min(100%, var(--single-live-max, 220px))"
+        : `min(100%, calc(var(--single-live-height, 190px) * ${ratio}))`
+      : isLandscape
+        ? "min(100%, var(--single-img-max, 280px))"
+        : `min(100%, calc(var(--single-img-height, 240px) * ${ratio}))`;
 
-    const img = display[0];
     const src = getImageSrc(img);
     const video = getVideoSrc(img);
-    const live = isLivePhoto(img);
     const playing = playingIndex === 0;
     const videoHere = videoMounted === 0;
 

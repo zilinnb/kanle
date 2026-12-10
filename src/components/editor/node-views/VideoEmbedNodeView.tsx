@@ -35,12 +35,16 @@ function enhanceBilibiliSrc(rawSrc: string): string {
 
 export default function VideoEmbedNodeView({
   node,
+  editor,
+  getPos,
   deleteNode,
   updateAttributes,
   selected,
 }: NodeViewProps) {
   const { token } = useEditorContext();
   const [showPanel, setShowPanel] = useState(false);
+  const [coverRatio, setCoverRatio] = useState<number | null>(null);
+  const [mediaRatio, setMediaRatio] = useState<number | null>(null);
   const video = decodePayload<PostVideo>(node.attrs.payload);
 
   const handleEdit = useCallback((e: React.MouseEvent) => {
@@ -68,6 +72,26 @@ export default function VideoEmbedNodeView({
   const stopInteraction = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+  };
+
+  /** 点击视频下方空白区域：确保后面有可输入段落，并把光标放进去 */
+  const focusAfterNode = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    const after = pos + node.nodeSize;
+    const next = editor.state.doc.nodeAt(after);
+    if (next?.type.name === "paragraph") {
+      editor.chain().setTextSelection(after + 1).focus().run();
+    } else {
+      editor
+        .chain()
+        .insertContentAt(after, { type: "paragraph" })
+        .setTextSelection(after + 1)
+        .focus()
+        .run();
+    }
   };
 
   // ── B站嵌入：iframe 预览 ──
@@ -108,14 +132,24 @@ export default function VideoEmbedNodeView({
   const renderParse = () => {
     const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
     return (
-      <div className="w-full max-w-[360px]">
+      <div className="w-full">
         <div
           className="relative w-full overflow-hidden rounded-lg bg-black select-none"
-          style={{ aspectRatio: "16 / 9" }}
+          style={{ aspectRatio: coverRatio ? String(coverRatio) : "16 / 9" }}
         >
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={cover} alt={video.title || "视频封面"} className="w-full h-full object-cover pointer-events-none" />
+            <img
+              src={cover}
+              alt={video.title || "视频封面"}
+              className="w-full h-full object-cover pointer-events-none"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setCoverRatio(img.naturalWidth / img.naturalHeight);
+                }
+              }}
+            />
           ) : (
             <div className="flex items-center justify-center bg-black/80 h-full">
               <VideoIcon className="h-8 w-8 text-white/50" />
@@ -153,8 +187,8 @@ export default function VideoEmbedNodeView({
     if (!url) return null;
 
     return (
-      <div className="w-full max-w-[360px]">
-        <div className="overflow-hidden rounded-lg bg-black" style={{ aspectRatio: "16 / 9" }}>
+      <div className="w-full">
+        <div className="overflow-hidden rounded-lg bg-black" style={{ aspectRatio: mediaRatio ? String(mediaRatio) : "16 / 9" }}>
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video
             src={url}
@@ -162,6 +196,12 @@ export default function VideoEmbedNodeView({
             className="h-full w-full object-contain pointer-events-none"
             controls={false}
             preload="metadata"
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth > 0 && v.videoHeight > 0) {
+                setMediaRatio(v.videoWidth / v.videoHeight);
+              }
+            }}
           />
         </div>
         {(video.title || video.author || video.platform) && (
@@ -214,6 +254,15 @@ export default function VideoEmbedNodeView({
         {!video.embedCode && (video.source === "upload" || video.source === "url") && renderInline()}
         {!video.embedCode && !video.source && renderParse()}
       </div>
+
+      {/* 视频下方可点击空白：点击后直接继续输入，不再出现“点这里没光标” */}
+      <div
+        contentEditable={false}
+        className="mt-1 h-5 cursor-text"
+        onMouseDown={focusAfterNode}
+        aria-label="继续在视频后输入"
+        title="点击继续输入"
+      />
 
       {/* 编辑面板 */}
       {showPanel && (

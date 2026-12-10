@@ -1,5 +1,9 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+import InfiniteScrollSentinel from "@/components/admin/InfiniteScrollSentinel";
+import { useProgressiveList } from "@/lib/use-infinite-list";
+
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -100,6 +104,11 @@ export default function AdminAds() {
   const [confirmConvertId, setConfirmConvertId] = useState<string | null>(null);
 
   const token = getToken();
+  const {
+    visibleItems: visibleAds,
+    hasMore: hasMoreAds,
+    loadMore: loadMoreAds,
+  } = useProgressiveList(ads, 20);
 
   const fetchAds = async () => {
     try {
@@ -271,11 +280,7 @@ export default function AdminAds() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   return (
@@ -285,7 +290,7 @@ export default function AdminAds() {
         <div>
           <h2 className="text-xl font-bold text-adm-text">广告管理</h2>
           <p className="mt-1 text-sm text-adm-text-secondary">
-            管理朋友圈信息流中展示的广告（插入第 5 条动态之后）
+            管理朋友圈信息流中展示的广告（插入第 5 条动态之后）{ads.length > 0 ? ` · 共 ${ads.length} 条` : ""}
           </p>
         </div>
         {!showForm && (
@@ -605,7 +610,7 @@ export default function AdminAds() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {ads.map((ad) => (
+          {visibleAds.map((ad) => (
             <div
               key={ad.id}
               className="rounded-2xl border border-adm-border bg-adm-card p-4 transition-colors hover:border-adm-text-tertiary"
@@ -717,6 +722,8 @@ export default function AdminAds() {
           ))}
         </div>
       )}
+
+      <InfiniteScrollSentinel hasMore={hasMoreAds} loading={false} onLoadMore={loadMoreAds} />
 
       <ConfirmDialog
         open={!!confirmDeleteId}

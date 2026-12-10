@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Loader2, X, Music, Upload, ImagePlus, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, X, Music, Upload, ImagePlus, Search, CheckCircle2, XCircle, Play, Pause } from "lucide-react";
 import type { PostMusic } from "@/lib/mock-data";
 import { MUSIC_PLUGIN_LABELS, MUSIC_SOURCE_LABELS } from "@/lib/mock-data";
 import { uploadImage, toAbsoluteUrl, toHttps } from "@/lib/upload";
@@ -55,6 +55,12 @@ export default function MusicPanel({
   const [autoplay, setAutoplay] = useState(initial?.autoplay ?? false);
 
   const [error, setError] = useState("");
+  // 搜索结果可用性检查：pending / ok / fail
+  const [checkingKey, setCheckingKey] = useState("");
+  const [availability, setAvailability] = useState<Record<string, "ok" | "fail">>({});
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [previewingKey, setPreviewingKey] = useState("");
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Fetch music sources
   useEffect(() => {
@@ -146,6 +152,123 @@ export default function MusicPanel({
       setSearching(false);
     }
   };
+
+  const buildPreviewBody = (item: any) => {
+    const standardFields = new Set([
+      "id", "platform", "title", "artist", "album", "artwork", "url", "lrc", "rawLrc", "duration",
+      "__platform", "__sourceName", "__sourceKey", "__sourceLabel",
+    ]);
+    const platform = item.__platform || selectedPlatform;
+    const extra: Record<string, any> = {};
+    for (const [k, v] of Object.entries(item)) {
+      if (!standardFields.has(k) && v != null && v !== "") {
+        extra[k] = v;
+      }
+    }
+    return {
+      id: String(item.id),
+      platform,
+      extra,
+      title: item.title,
+      artist: item.artist,
+      artwork: item.artwork,
+      album: item.album,
+    };
+  };
+
+  const resultKey = (item: any) =>
+    `${item.__platform || selectedPlatform}-${String(item.id)}`;
+
+  /** 解析音源地址，返回可用于试听的地址；无地址则视为不可用 */
+  const checkSong = async (item: any): Promise<string | null> => {
+    const key = resultKey(item);
+    if (checkingKey) return null;
+    setCheckingKey(key);
+    try {
+      const res = await fetch(`${API_URL}/music/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(buildPreviewBody(item)),
+      });
+      if (!res.ok) {
+        setAvailability((prev) => ({ ...prev, [key]: "fail" }));
+        return null;
+      }
+      const data = await res.json();
+      const url = toHttps(String(data.mp3url || data.url || ""));
+      if (!url) {
+        setAvailability((prev) => ({ ...prev, [key]: "fail" }));
+        return null;
+      }
+      setPreviewUrls((prev) => ({ ...prev, [key]: url }));
+      setAvailability((prev) => ({ ...prev, [key]: "ok" }));
+      return url;
+    } catch {
+      setAvailability((prev) => ({ ...prev, [key]: "fail" }));
+      return null;
+    } finally {
+      setCheckingKey("");
+    }
+  };
+
+  /** 搜索结果试听 */
+  const togglePreview = async (item: any) => {
+    const key = resultKey(item);
+    let audio = previewAudioRef.current;
+    if (!audio) {
+      audio = new Audio();
+      audio.preload = "auto";
+      previewAudioRef.current = audio;
+      audio.addEventListener("ended", () => setPreviewingKey(""));
+      audio.addEventListener("error", () => {
+        setPreviewingKey("");
+        setAvailability((prev) => ({ ...prev, [key]: "fail" }));
+      });
+    }
+    if (previewingKey === key && !audio.paused) {
+      audio.pause();
+      setPreviewingKey("");
+      return;
+    }
+    const url = previewUrls[key] || (await checkSong(item));
+    if (!url) return;
+    audio.pause();
+    audio.src = url;
+    audio.currentTime = 0;
+    try {
+      await audio.play();
+      setPreviewingKey(key);
+    } catch {
+      setPreviewingKey("");
+    }
+  };
+
+  // 搜索完成后自动检查所有结果（不需要手动点检查）
+  const autoCheckedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!open || results.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const item of results.slice(0, 40)) {
+        if (cancelled) return;
+        const key = resultKey(item);
+        if (autoCheckedRef.current.has(key)) continue;
+        autoCheckedRef.current.add(key);
+        await checkSong(item);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results, open]);
+
+  useEffect(() => {
+    return () => {
+      previewAudioRef.current?.pause();
+      previewAudioRef.current = null;
+    };
+  }, []);
 
   const handlePickSong = async (item: any) => {
     setLoadingMusic(true);
@@ -441,35 +564,88 @@ export default function MusicPanel({
                               </span>
                             </div>
                             <div className="space-y-1">
-                              {items.map((item, i) => (
-                                <button
-                                  key={`${platform}-${item.id}-${i}`}
-                                  type="button"
-                                  onClick={() => handlePickSong(item)}
-                                  disabled={loadingMusic}
-                                  className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-adm-card-hover disabled:opacity-50"
-                                >
-                                  {item.artwork ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                      src={toHttps(item.artwork)}
-                                      alt=""
-                                      className="h-10 w-10 shrink-0 rounded object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-adm-input">
-                                      <Music className="h-4 w-4 text-adm-text-tertiary" />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm text-adm-text">{item.title}</p>
-                                    <p className="truncate text-xs text-adm-text-tertiary">
-                                      {item.artist}
-                                      {item.album ? ` · ${item.album}` : ""}
-                                    </p>
+                              {items.map((item, i) => {
+                                const key = resultKey(item);
+                                const state = availability[key];
+                                const checking = checkingKey === key;
+                                return (
+                                  <div
+                                    key={`${platform}-${item.id}-${i}`}
+                                    className="flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-adm-card-hover"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePickSong(item)}
+                                      disabled={loadingMusic}
+                                      className="flex min-w-0 flex-1 items-center gap-2.5 p-2 text-left disabled:opacity-50"
+                                    >
+                                      {item.artwork ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={toHttps(item.artwork)}
+                                          alt=""
+                                          className="h-10 w-10 shrink-0 rounded object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-adm-input">
+                                          <Music className="h-4 w-4 text-adm-text-tertiary" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm text-adm-text">{item.title}</p>
+                                        <p className="truncate text-xs text-adm-text-tertiary">
+                                          {item.artist}
+                                          {item.album ? ` · ${item.album}` : ""}
+                                        </p>
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePreview(item)}
+                                      disabled={checking && previewingKey !== key}
+                                      title={previewingKey === key ? "暂停试听" : "试听"}
+                                      className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                        previewingKey === key
+                                          ? "text-[#07c160] hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                                          : "text-adm-text-tertiary hover:bg-adm-card-hover hover:text-adm-text-secondary"
+                                      }`}
+                                    >
+                                      {checking && previewingKey !== key ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : previewingKey === key ? (
+                                        <Pause className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Play className="h-3.5 w-3.5" />
+                                      )}
+                                      {previewingKey === key ? "暂停" : "试听"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => checkSong(item)}
+                                      disabled={!!checkingKey}
+                                      title="检查这首歌是否真的可以播放"
+                                      className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                        state === "ok"
+                                          ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
+                                          : state === "fail"
+                                            ? "text-red-500 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                                            : "text-adm-text-tertiary hover:bg-adm-card-hover hover:text-adm-text-secondary"
+                                      }`}
+                                    >
+                                      {checking ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : state === "ok" ? (
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      ) : state === "fail" ? (
+                                        <XCircle className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Search className="h-3.5 w-3.5" />
+                                      )}
+                                      {checking ? "检查中" : state === "ok" ? "可用" : state === "fail" ? "不可用" : "检查"}
+                                    </button>
                                   </div>
-                                </button>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         ))}

@@ -1,5 +1,7 @@
 "use client";
 
+import AdminPageSkeleton from "@/components/admin/AdminPageSkeleton";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -346,14 +348,7 @@ export default function AdminPlugins() {
   };
 
   if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-adm-border border-t-adm-text" />
-          <p className="text-sm text-adm-text-secondary">加载中...</p>
-        </div>
-      </div>
-    );
+    return <AdminPageSkeleton />;
   }
 
   return (

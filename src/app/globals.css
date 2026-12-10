@@ -36,12 +36,17 @@
   /* ImageGrid 单图尺寸 — 桌面端增大（配合 600px 卡片宽度） */
   --single-img-max: 280px;
   --single-img-height: 240px;
+  /* 单张实况图单独限制，避免比普通图显得过大 */
+  --single-live-max: 220px;
+  --single-live-height: 190px;
 }
 
 @media (min-width: 768px) {
   :root {
     --single-img-max: 320px;
     --single-img-height: 280px;
+    --single-live-max: 250px;
+    --single-live-height: 215px;
   }
 }
 
@@ -1968,12 +1973,34 @@ img.inline-emoji.emoji-error {
 .sidebar-card {
   border-radius: 16px;
   background-color: var(--wechat-white);
-  border: 1px solid rgba(0, 0, 0, 0.045);
+  border: 1px solid rgba(0, 0, 0, 0.065);
   box-shadow: none;
 }
 
 .dark .sidebar-card {
-  border-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.085);
+}
+
+/* 手机影单：sticky 头部必须完全盖住下面滚动的封面，避免出现白条 */
+.douban-mobile-sticky {
+  background-color: var(--wechat-white);
+}
+
+.dark .douban-mobile-sticky {
+  background-color: #232328 !important;
+}
+
+/* 文章详情页左侧目录 / AI 概括：和侧栏同一套轻玻璃卡片 */
+.article-side-card {
+  border-radius: 18px;
+  border: 0;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.36));
+  box-shadow: none;
+  backdrop-filter: blur(26px) saturate(165%);
+}
+
+.dark .article-side-card {
+  background: linear-gradient(155deg, rgba(50, 50, 56, 0.62), rgba(24, 24, 28, 0.72));
 }
 
 /* Frosted glass beads: day = clear glass, night = matte gray. */
@@ -2103,11 +2130,14 @@ img.inline-emoji.emoji-error {
 }
 .kanle-dock-panel {
   background: rgba(255, 255, 255, 0.72);
+  /* 用边框而不是大阴影，让圆角处也保持连续细线 */
+  border: 1px solid rgba(0, 0, 0, 0.055);
   box-shadow: none;
 }
 
 .dark .kanle-dock-panel {
   background: linear-gradient(155deg, rgba(47, 47, 53, 0.74), rgba(25, 25, 29, 0.82));
+  border-color: rgba(255, 255, 255, 0.075);
   box-shadow: none;
 }
 
@@ -2135,9 +2165,10 @@ img.inline-emoji.emoji-error {
 
 /* Cravatar 没有头像时会返回透明图，这里用本地 SVG 兜底。
    有真实头像时图片本身会盖住这层背景。 */
-img[src*="cravatar.com"] {
+img[src*="cravatar.com"],
+img[src*="weavatar.com"] {
   background-color: var(--wechat-white);
-  background-image: url("/avatar-placeholder.svg");
+  background-image: url("/default-avatar.webp");
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
@@ -2154,28 +2185,39 @@ img[src*="cravatar.com"] {
   70% { opacity: 0.06; }
   100% { transform: scale(2.2); opacity: 0; }
 }
-/* All-expanded state: keep every section as its own glass card, not one old sidebar. */
+/* 全部展开：保留每一栏独立卡片，但每张卡片本身是磨砂玻璃。
+   面板保持透明，卡片之间的间距才会真正分开。 */
 .kanle-dock-panel.is-all {
   background: transparent !important;
-  box-shadow: none !important;
   border: 0 !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+}
+
+/* 全部展开时，侧栏顶边和中间信息流顶边对齐 */
+@media (min-width: 1280px) {
+  [data-dock-root]:has(.kanle-dock-panel.is-all) {
+    top: 24px !important;
+  }
+  .kanle-dock-panel.is-all > div {
+    padding-top: 0 !important;
+  }
 }
 
 .kanle-dock-panel.is-all .sidebar-card {
+  /* 每一栏独立磨砂卡片：只有卡片自身 blur，外层 panel 不再有玻璃包裹 */
   border: 0 !important;
   border-radius: 16px !important;
-  background: var(--wechat-white) !important;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.5)) !important;
   box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: blur(24px) saturate(155%) !important;
 }
 
 .dark .kanle-dock-panel.is-all .sidebar-card {
   border: 0 !important;
-  background: var(--wechat-white) !important;
+  background: linear-gradient(155deg, rgba(50, 50, 56, 0.68), rgba(24, 24, 28, 0.76)) !important;
   box-shadow: none !important;
+  backdrop-filter: blur(24px) saturate(155%) !important;
 }
 /* 全部展开时只保留一个缩小按钮，右下角工具也暂时让位。 */
 body:has(.kanle-dock-panel.is-all) #misc {
@@ -2198,14 +2240,48 @@ body:has(.kanle-dock-panel.is-all) #misc {
     mask-mode: alpha;
   }
 }
-/* 文章正文图片：与前台一致的先隐藏、加载后渐显 */
+/* 文章正文图片：加载中显示轻微呼吸占位，加载完成后恢复干净图片 */
 .article-content .article-html-segment img:not(.inline-emoji):not([src*="/emoji/"]) {
-  opacity: 0;
-  transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  min-height: 60px;
+  background-color: #f1f2f4;
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
+  background-size: 220% 100%;
+  animation: article-image-breathe 1.7s ease-in-out infinite;
+  transition: background-color 450ms ease;
 }
 
 .article-content .article-html-segment img.article-image-ready {
-  opacity: 1 !important;
+  min-height: 0;
+  background: transparent !important;
+  background-image: none !important;
+  animation: none !important;
+}
+
+/* 夜间模式占位更柔和 */
+.dark .article-content .article-html-segment img:not(.inline-emoji):not([src*="/emoji/"]) {
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
+}
+
+@keyframes article-image-breathe {
+  0%, 100% {
+    background-position: 120% 0;
+    opacity: 0.72;
+  }
+  50% {
+    background-position: -120% 0;
+    opacity: 1;
+  }
 }
 @keyframes kanle-sheet-fade {
   from { opacity: 0; }
@@ -2630,4 +2706,890 @@ body:has(.kanle-dock-panel.is-all) #misc {
   animation: kanle-video-breathe 2s ease-in-out infinite;
   transition: opacity 0.75s ease;
   will-change: opacity;
+}
+
+/* ── 站点进入动画：打字机欢迎语 → AI 呼吸点 → 从呼吸点展开整页 ── */
+@property --site-intro-hole {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+html:not(.site-intro-active) .site-intro {
+  display: none;
+}
+
+.site-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overscroll-behavior: none;
+}
+
+.site-intro-mask {
+  position: absolute;
+  inset: 0;
+  background: var(--wechat-bg, #f5f5f5);
+  -webkit-mask-image: radial-gradient(
+    circle at var(--site-intro-x, 50%) var(--site-intro-y, 50%),
+    transparent 0,
+    transparent var(--site-intro-hole),
+    #000 calc(var(--site-intro-hole) + 1.5px)
+  );
+  mask-image: radial-gradient(
+    circle at var(--site-intro-x, 50%) var(--site-intro-y, 50%),
+    transparent 0,
+    transparent var(--site-intro-hole),
+    #000 calc(var(--site-intro-hole) + 1.5px)
+  );
+  opacity: 1;
+  will-change: mask-image, -webkit-mask-image, opacity;
+}
+
+/* 从小点位置向外扩洞；页面本身不参与 clip，避免手机端固定元素重新布局造成闪屏 */
+.site-intro--reveal .site-intro-mask {
+  --site-intro-hole: 150vmax;
+  opacity: 0;
+  transition:
+    --site-intro-hole 2.1s cubic-bezier(0.45, 0, 0.15, 1),
+    opacity 0.5s ease 1.55s;
+}
+
+.site-intro-chat {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  transition: opacity 0.45s ease;
+}
+
+.site-intro--reveal .site-intro-chat {
+  opacity: 0;
+}
+
+.site-intro-row {
+  display: flex;
+  width: min(360px, 100%);
+}
+
+.site-intro-row--user {
+  justify-content: flex-end;
+}
+
+.site-intro-row--ai {
+  justify-content: flex-start;
+}
+
+.site-intro-bubble {
+  max-width: 82%;
+  border-radius: 16px;
+  padding: 9px 13px;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 30px -18px rgba(0, 0, 0, 0.35);
+}
+
+.site-intro-bubble--user {
+  background: #95ec69;
+  color: #111;
+  border-bottom-right-radius: 5px;
+}
+
+.site-intro-bubble--ai {
+  display: flex;
+  min-width: 48px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  background: var(--wechat-bubble, #f2f2f2);
+  color: var(--wechat-text);
+  border-bottom-left-radius: 5px;
+}
+
+.site-intro-cursor {
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: currentColor;
+  animation: site-intro-cursor-blink 0.85s step-end infinite;
+}
+
+.site-intro-dot {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #3f3f46;
+  box-shadow: 0 0 12px rgba(63, 63, 70, 0.28);
+  animation: site-intro-breathe 1.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dark .site-intro-bubble--user {
+  background: #3eb575;
+  color: #07120b;
+}
+
+.dark .site-intro-dot {
+  background: #d4d4d8;
+  box-shadow: 0 0 14px rgba(212, 212, 216, 0.3);
+  animation-name: site-intro-breathe-dark;
+}
+
+.site-intro--reveal .site-intro-dot {
+  animation: none;
+  transform: scale(2.4);
+  opacity: 0;
+  transition:
+    transform 0.9s cubic-bezier(0.35, 0, 0.15, 1),
+    opacity 0.8s ease;
+}
+
+@keyframes site-intro-breathe {
+  0%, 100% {
+    transform: scale(0.62);
+    opacity: 0.32;
+    box-shadow: 0 0 8px rgba(63, 63, 70, 0.14);
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+    box-shadow: 0 0 24px rgba(63, 63, 70, 0.34);
+  }
+}
+
+@keyframes site-intro-breathe-dark {
+  0%, 100% {
+    transform: scale(0.62);
+    opacity: 0.28;
+    box-shadow: 0 0 8px rgba(212, 212, 216, 0.12);
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.95;
+    box-shadow: 0 0 26px rgba(212, 212, 216, 0.28);
+  }
+}
+
+@keyframes site-intro-cursor-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* 进入动画始终播放：不再因系统“减少动态效果”而直接隐藏。 */
+/* 手机端：mask 展开在部分移动浏览器上会触发布局/合成层闪屏，
+   改为稳定的整层淡出，不再裁切页面，固定栏也不会重新布局。 */
+@media (max-width: 767px) {
+  .site-intro-mask {
+    -webkit-mask-image: none;
+    mask-image: none;
+    opacity: 1;
+    transition: opacity 0.75s ease;
+    will-change: opacity;
+  }
+  .site-intro--reveal .site-intro-mask {
+    opacity: 0;
+    transition: opacity 0.75s ease;
+  }
+}
+
+/* ── 侧边圆球：水滴吸附 / 弹出 ── */
+.dock-bead {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.3s ease,
+    box-shadow 0.35s ease;
+}
+
+.dock-bead:hover {
+  transform: translateY(-2px) scale(1.08);
+}
+
+.dock-bead:active {
+  transform: scale(0.9);
+  transition-duration: 0.16s;
+}
+
+@keyframes dock-bead-drop {
+  0% {
+    transform: scale(0.4) translateY(4px);
+    opacity: 0;
+  }
+  58% {
+    transform: scale(1.1) translateY(-1px);
+    opacity: 1;
+  }
+  78% {
+    transform: scale(0.96) translateY(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.dock-revealed .dock-bead,
+.dock-bead.dock-revealed {
+  animation: dock-bead-drop 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.dock-revealed .dock-bead:nth-of-type(2) {
+  animation-delay: 0.045s;
+}
+
+.dock-revealed .dock-bead:nth-of-type(3) {
+  animation-delay: 0.09s;
+}
+
+.dock-revealed .dock-bead:nth-of-type(4) {
+  animation-delay: 0.135s;
+}
+
+/* 侧边圆球组：收起时全部重叠到第一颗球的位置，展开时弹开 */
+.dock-beads {
+  transform-origin: 50% 21px;
+  will-change: transform, opacity;
+  transition:
+    transform 0.62s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.4s ease 0.16s;
+}
+
+.dock-beads--hidden {
+  transform: scale(0.03);
+  opacity: 0;
+}
+
+.dock-beads--shown {
+  transform: scale(1);
+  opacity: 1;
+  transition-delay: 0s, 0s;
+}
+
+/* 滚动时：小圆球按滚动速度做滞后弹动 */
+.dock-bead {
+  translate: 0 var(--kanle-dock-bounce, 0px);
+  transition:
+    translate 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.3s ease,
+    box-shadow 0.35s ease;
+}
+
+.dock-beads {
+  transition:
+    transform 0.62s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.22s ease 0.62s;
+}
+
+.dock-beads--hidden {
+  transform: scale(0.06);
+  opacity: 0;
+}
+.dock-beads--shown {
+  transition:
+    transform 0.62s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease;
+}
+
+.site-intro-bubble--ai {
+  gap: 8px;
+  max-width: min(320px, 82%);
+}
+
+.site-intro-ai-reply {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--wechat-text);
+  white-space: nowrap;
+}
+
+.site-intro-underline {
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
+}
+
+@keyframes kanle-page-slide-in {
+  from {
+    transform: translateX(28px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+
+
+@keyframes route-loading-breathe {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.route-loading-dot {
+  animation: route-loading-breathe 1.1s ease-in-out infinite;
+}
+
+/* AJAX 等待时只显示中心呼吸点，页面本身不做透明度/位移动画 */
+.page-fade-in {
+  animation: none;
+}
+
+@keyframes kanle-page-slide-out-right {
+  to {
+    transform: translateX(42px);
+  }
+}
+
+.page-slide-out-right {
+  animation: kanle-page-slide-out-right 0.18s ease-in both;
+}
+
+/* 只让封面以下的列表/正文平移，封面和顶栏保持不动 */
+.page-content-transition {
+  animation: kanle-page-slide-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* View Transition：只让封面共享元素过渡，root 页面不做淡入/翻页 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  opacity: 1;
+}
+
+::view-transition-group(profile-cover) {
+  animation-duration: 0.28s;
+}
+
+.page-content-transition {
+  animation: none !important;
+}
+
+.page-slide-out-right {
+  animation: none !important;
+}
+
+/* 共享元素：封面完全静止，播放器移动，返回键淡入淡出 */
+::view-transition-group(profile-cover) {
+  animation: none !important;
+}
+
+::view-transition-old(profile-cover),
+::view-transition-new(profile-cover) {
+  animation: none !important;
+}
+
+::view-transition-group(music-player) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-group(back-button) {
+  animation-duration: 0.22s;
+}
+
+::view-transition-old(back-button) {
+  animation: vt-back-out 0.18s ease-in both;
+}
+
+::view-transition-new(back-button) {
+  animation: vt-back-in 0.22s ease-out both;
+}
+
+@keyframes vt-back-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes vt-back-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-8px); }
+}
+.back-button-enter {
+  animation: vt-back-in 0.22s ease-out both;
+}
+
+@keyframes page-content-fade {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+/* 只让封面以下的内容轻微呼吸式淡入；封面、顶栏、背景不动 */
+.page-content-transition {
+  animation: page-content-fade 0.2s ease-out;
+}
+
+/* AJAX 等待：内容区域覆盖一层灰色呼吸，像视频加载时的明暗心跳 */
+.page-content-transition,
+.route-breathe-profile {
+  position: relative;
+}
+
+/* 轻呼吸：整块区域从透明到淡黑，再回到透明；颜色比之前浅很多 */
+.page-content-transition.route-area-breathing::after,
+.route-breathe-profile.route-area-breathing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: #000;
+  animation: route-area-breathe 1.35s ease-in-out infinite;
+}
+
+@keyframes route-area-breathe {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.11; }
+}
+
+/* 发动态位置选择：可点击地图 + 自定义绿色定位针 */
+.location-map-container,
+.location-map-container .amap-container {
+  cursor: pointer !important;
+}
+
+.kanle-location-pin {
+  position: relative;
+  width: 28px;
+  height: 38px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.25));
+}
+
+.kanle-location-pin-head {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #07c160;
+  border: 3px solid #fff;
+  box-sizing: border-box;
+}
+
+.kanle-location-pin-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 12px solid #07c160;
+}
+
+/* 静态进入动画：AI 气泡在打字完成后才出现 */
+#site-intro:not(.site-intro-ai-visible) .site-intro-row--ai {
+  display: none;
+}
+
+/* 站外链接确认弹窗：手机底部上滑，电脑居中弹入，关闭反向收起 */
+@keyframes external-link-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes external-link-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes external-link-sheet-in {
+  from { opacity: 0.7; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes external-link-sheet-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(100%); }
+}
+@keyframes external-link-pop-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes external-link-pop-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+
+.external-link-backdrop-in {
+  animation: external-link-fade-in 0.2s ease-out both;
+}
+.external-link-backdrop-out {
+  animation: external-link-fade-out 0.2s ease-in both;
+}
+.external-link-panel-in {
+  animation: external-link-sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.external-link-panel-out {
+  animation: external-link-sheet-out 0.2s ease-in both;
+}
+
+@media (min-width: 640px) {
+  .external-link-panel-in {
+    animation-name: external-link-pop-in;
+    animation-duration: 0.22s;
+  }
+  .external-link-panel-out {
+    animation-name: external-link-pop-out;
+  }
+}
+
+/* 评论错误提示：小红条轻弹出现 */
+@keyframes comment-error-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.comment-error {
+  animation: comment-error-in 0.18s ease-out both;
+}
+
+/* 手机版友链图标点击动效 */
+.friends-icon-button {
+  -webkit-tap-highlight-color: transparent;
+}
+.friends-icon-button--tap .friends-icon-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: friends-bar-cycle 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.friends-icon-button--tap .friends-icon-bar-1 {
+  animation-delay: 0ms;
+}
+.friends-icon-button--tap .friends-icon-bar-2 {
+  animation-delay: 70ms;
+}
+.friends-icon-button--tap .friends-icon-bar-3 {
+  animation-delay: 140ms;
+}
+@keyframes friends-bar-cycle {
+  0% { transform: translateX(0); opacity: 1; }
+  18% { transform: translateX(80%); opacity: 0; }
+  54% { transform: translateX(80%); opacity: 0; }
+  78% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+
+/* ===== 富文本粘贴块（秀米 / 微信公众号排版） ===== */
+.rich-html-node {
+  position: relative;
+  margin: 10px 0;
+  border-radius: 10px;
+  outline: 1.5px dashed transparent;
+  outline-offset: 4px;
+  transition: outline-color 0.18s ease, background-color 0.18s ease;
+}
+.rich-html-node:hover {
+  outline-color: rgba(7, 193, 96, 0.35);
+}
+.rich-html-node.is-selected {
+  outline-color: rgba(7, 193, 96, 0.9);
+  background: rgba(7, 193, 96, 0.03);
+}
+.rich-html-preview {
+  pointer-events: none;
+}
+.article-rich-html {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.article-rich-html * {
+  box-sizing: border-box;
+  max-width: 100% !important;
+}
+.article-rich-html img {
+  height: auto !important;
+  max-width: 100% !important;
+  object-fit: contain;
+}
+.article-rich-html section,
+.article-rich-html figure,
+.article-rich-html article,
+.article-rich-html main,
+.article-rich-html header,
+.article-rich-html footer {
+  position: relative;
+}
+
+/* 富文本内嵌媒体：手机端自适应 */
+.article-rich-html iframe {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #000;
+}
+.article-rich-html video {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #000;
+}
+.article-rich-html audio {
+  width: 100% !important;
+  margin: 12px 0;
+}
+
+/* ===== 第三方编辑器/公众号富文本在夜间模式的适配 =====
+ * 外部文章常写死白色背景和深色文字，无法靠变量覆盖。
+ * 用 invert + hue-rotate 统一反转明暗；图片/视频/iframe 再反转回来，
+ * 避免照片和封面颜色被破坏。
+ */
+.dark .article-rich-html {
+  filter: invert(1) hue-rotate(180deg);
+}
+.dark .article-rich-html img,
+.dark .article-rich-html video,
+.dark .article-rich-html iframe,
+.dark .article-rich-html canvas,
+.dark .article-rich-html svg {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* 富文本块内部可编辑：恢复鼠标事件与文本光标 */
+.rich-html-editable {
+  pointer-events: auto;
+  cursor: text;
+}
+
+/* 视频/音频下方来源信息：纯超链接，仅轻微位移动画，不出现下划线 */
+.video-info-link,
+.video-info-link:hover,
+.article-content a.video-info-link,
+.article-content a.video-info-link:hover,
+.rich-content a.video-info-link,
+.rich-content a.video-info-link:hover {
+  text-decoration: none !important;
+}
+.video-info-link {
+  transform: translateX(0);
+  will-change: transform;
+}
+.video-info-link:hover {
+  transform: translateX(2px);
+}
+.video-info-link:active {
+  transform: translateX(1px) scale(0.995);
+}
+
+/* 文章内视频来源链接与动态页完全一致：灰色、无下划线、淡入淡出+轻微位移 */
+.article-content a.video-info-link,
+.rich-content a.video-info-link {
+  color: var(--wechat-time) !important;
+  text-decoration: none !important;
+  opacity: 1;
+  transition: color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+.article-content a.video-info-link:hover,
+.rich-content a.video-info-link:hover {
+  color: var(--wechat-text) !important;
+  text-decoration: none !important;
+  transform: translateX(2px);
+}
+.article-content a.video-info-link:active,
+.rich-content a.video-info-link:active {
+  opacity: 0.55;
+  transform: translateX(1px) scale(0.995);
+}
+
+/* 滚动性能：暂停背景粒子/树木动画，临时关闭侧栏毛玻璃，停止后恢复 */
+html[data-scrolling="true"] .maple-leaf,
+html[data-scrolling="true"] .spring-petal,
+html[data-scrolling="true"] .snowman-bob,
+html[data-scrolling="true"] .season-tree,
+html[data-scrolling="true"] .winter-pine,
+html[data-scrolling="true"] .season-canopy,
+html[data-scrolling="true"] .winter-star,
+html[data-scrolling="true"] .season-sprout,
+html[data-scrolling="true"] .season-grass {
+  animation-play-state: paused !important;
+}
+
+html[data-scrolling="true"] .kanle-dock-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 顶栏/封面双击时不要触发浏览器文本或图片选择 */
+[data-topbar],
+[data-cover-header] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-cover-header] img,
+[data-cover-header] video {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* 文章编辑器内影单预览的删除按钮 */
+.article-editor-area .article-douban-wrapper a:hover .embed-delete-btn {
+  opacity: 1;
+}
+
+/* 文章内影单卡片：与动态一致，悬停不出现下划线 */
+.article-content a.group,
+.article-content a.group:hover,
+.article-editor-area .article-douban-wrapper a,
+.article-editor-area .article-douban-wrapper a:hover {
+  text-decoration: none !important;
+}
+
+/* 秀米/公众号粘贴过来的表情：统一按正文文字大小显示 */
+.article-rich-html .rich-emoji {
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+  vertical-align: -0.12em;
+}
+
+.article-rich-html img.rich-emoji,
+.rich-html-editable img.rich-emoji,
+.article-editor-area .article-rich-html img.inline-emoji,
+.article-content .article-rich-html img.inline-emoji {
+  display: inline-block !important;
+  width: auto !important;
+  height: 23px !important;
+  max-width: 23px !important;
+  max-height: 23px !important;
+  margin: 0 1px !important;
+  border-radius: 0 !important;
+  vertical-align: middle !important;
+}
+
+/* 表情与正文基线对齐：上移一点，避免 emoji 字形低于文字 */
+.article-rich-html .rich-emoji {
+  vertical-align: 0.06em !important;
+}
+
+/* 动态/详情页两个点操作按钮：统一尺寸与背景，避免不同语境下样式漂移 */
+.post-action-menu-btn {
+  background-color: rgba(0, 0, 0, 0.045);
+  border-radius: 4px;
+}
+.post-action-menu-btn:hover {
+  background-color: rgba(0, 0, 0, 0.085);
+}
+.post-action-menu-btn:active {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+.post-action-menu-dot {
+  background-color: #8b8b8b;
+}
+.dark .post-action-menu-btn {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.dark .post-action-menu-btn:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.dark .post-action-menu-dot {
+  background-color: #b8b8b8;
+}
+
+/* 表情与正文垂直居中 */
+.article-rich-html .rich-emoji {
+  display: inline-block !important;
+  line-height: 1 !important;
+  vertical-align: middle !important;
+  transform: translateY(0.04em);
+}
+.post-action-menu-dot {
+  border-radius: 9999px !important;
+}
+
+/* 秀米正文里的字符表情跟随所在文字的字号和行高，和普通正文保持一致 */
+.article-rich-html .rich-emoji {
+  font-size: inherit !important;
+  line-height: inherit !important;
+  vertical-align: baseline !important;
+  transform: none !important;
+}
+.article-rich-html span.rich-emoji,
+.article-rich-html strong.rich-emoji,
+.article-rich-html b.rich-emoji,
+.article-rich-html i.rich-emoji,
+.article-rich-html em.rich-emoji,
+.article-rich-html font.rich-emoji {
+  display: inline !important;
+}
+
+/* 友链头像加载渐显，避免图片突然出现 */
+.friend-avatar-img {
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.friend-avatar-img.is-loaded {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 手机版友链面板：QQ/部分 WebView 会把 safe-area-inset-top 报得异常大，
+   导致顶部出现大片空白。这里限制最多 40px，桌面端完全移除。 */
+.friend-panel-sheet {
+  padding-top: min(env(safe-area-inset-top, 0px), 40px);
+}
+@media (min-width: 768px) {
+  .friend-panel-sheet {
+    padding-top: 0;
+  }
+}
+
+/* QQ 等 WebView 的 100dvh / safe-area 可能异常，面板用父级实际高度 */
+.friend-panel-sheet {
+  max-height: 100%;
+  padding-top: min(env(safe-area-inset-top, 0px), 24px);
+}
+
+/* 开屏「从模糊变清晰」：页面先模糊，加载完成后缓慢清晰 */
+html.site-intro-blur-active #site-shell {
+  filter: blur(16px);
+  opacity: 0.55;
+  transform: scale(1.015);
+  transition: filter 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.site-intro-blur-active.site-intro-blur-revealing #site-shell {
+  filter: blur(0);
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.site-intro-blur-active #site-shell {
+    filter: none;
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }

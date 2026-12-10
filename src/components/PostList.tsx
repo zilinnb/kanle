@@ -54,7 +54,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
   // 否则后端走 cookie visitorId 维度，但该维度点赞已被 migrateLikesToUserId 升级，导致 meLiked 错误。
   useEffect(() => {
     const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
-    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
+    const url = `${API_URL}/posts?page=1&limit=${PAGE_SIZE}&feed=1${email ? `&email=${encodeURIComponent(email)}` : ""}&_=${Date.now()}`;
     fetch(url, {
       cache: "no-store",
       credentials: "include",
@@ -91,7 +91,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
       try {
         const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
         const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
-        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`, {
+        const res = await fetch(`${API_URL}/posts?page=1&limit=${PAGE_SIZE}&feed=1${emailQ}&_=${Date.now()}`, {
           cache: "no-store",
           credentials: "include",
           headers: authFetchHeaders(),
@@ -118,17 +118,9 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
 
     // 页面重新可见时（从其他标签页切回、从后台切回）刷新数据，
     // 确保在文章详情页评论/点赞后返回首页时立即同步
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        refreshFirstPage();
-      }
-    };
-
     window.addEventListener("post-published", handler);
-    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("post-published", handler);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [fetchAds, router]);
 
@@ -140,7 +132,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
     try {
       const email = (typeof window !== "undefined" && localStorage.getItem("visitor_email")) || "";
       const emailQ = email ? `&email=${encodeURIComponent(email)}` : "";
-      const res = await fetch(`${API_URL}/posts?page=${page + 1}&limit=${PAGE_SIZE}${emailQ}&_=${Date.now()}`, {
+      const res = await fetch(`${API_URL}/posts?page=${page + 1}&limit=${PAGE_SIZE}&feed=1${emailQ}&_=${Date.now()}`, {
         cache: "no-store",
         credentials: "include",
         headers: authFetchHeaders(),
@@ -207,7 +199,7 @@ export default function PostList({ initialPosts, initialHasMore, initialPage }: 
       {/* 加载中指示器 — 紧凑文字，不占大量空间 */}
       {loadingMore && (
         <div className="flex items-center justify-center py-4 text-[13px] text-wechat-time">
-          加载中...
+          <span className="animate-pulse">正在加载中...</span>
         </div>
       )}
 

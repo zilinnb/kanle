@@ -27,7 +27,7 @@ async function loadAmap(key: string, securityCode: string): Promise<void> {
     const script = document.createElement("script");
     script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(
       key
-    )}&plugin=AMap.Geocoder,AMap.Geolocation`;
+    )}&plugin=AMap.Geocoder,AMap.Geolocation,AMap.TileLayer.RoadNet`;
     script.async = true;
     script.onload = () => {
       const AMap = (window as any).AMap;
@@ -120,12 +120,36 @@ export default function LocationPicker({
           zoom: 16,
           center,
           resizeEnable: true,
+          mapStyle: "amap://styles/normal",
+          viewMode: "2D",
         });
         mapRef.current = map;
+        try {
+          map.setDefaultCursor("pointer");
+        } catch {
+          // ignore
+        }
 
+        // 路网图层：让主干道/环线像图二一样有颜色层次
+        try {
+          const RoadNet = AMap.TileLayer?.RoadNet;
+          if (typeof RoadNet === "function") {
+            const roadNet = new RoadNet({ zIndex: 2 });
+            map.add(roadNet);
+          }
+        } catch {
+          // 路网图层失败不影响选点
+        }
+
+        // 自定义绿色定位针，替换默认蓝色大头针
+        const markerContent = document.createElement("div");
+        markerContent.className = "kanle-location-pin";
+        markerContent.innerHTML =
+          '<span class="kanle-location-pin-head"></span><span class="kanle-location-pin-tip"></span>';
         const marker = new AMap.Marker({
           position: center,
           anchor: "bottom-center",
+          content: markerContent,
         });
         map.add(marker);
         markerRef.current = marker;
@@ -141,6 +165,17 @@ export default function LocationPicker({
           marker.setPosition([c.lng, c.lat]);
           setCurrentLatLng({ lng: c.lng, lat: c.lat });
           scheduleReverse(c.lng, c.lat);
+        });
+
+        // 点击/触屏点按地图直接选点（手机端不再只能拖动）
+        map.on("click", (e: any) => {
+          const lng = e?.lnglat?.getLng?.();
+          const lat = e?.lnglat?.getLat?.();
+          if (typeof lng !== "number" || typeof lat !== "number") return;
+          map.setCenter([lng, lat]);
+          marker.setPosition([lng, lat]);
+          setCurrentLatLng({ lng, lat });
+          scheduleReverse(lng, lat);
         });
 
         setLoadingMap(false);
@@ -493,7 +528,7 @@ export default function LocationPicker({
 
       {/* 地图区域 */}
       <div className="relative h-[220px] w-full bg-wechat-bubble md:h-[260px] dark:bg-white/5">
-        <div ref={mapContainerRef} className="h-full w-full" />
+        <div ref={mapContainerRef} className="location-map-container h-full w-full" />
         {loadingMap && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-wechat-time">
             地图加载中...

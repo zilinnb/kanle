@@ -8,8 +8,6 @@ import {
   Strikethrough,
   Link as LinkIcon,
   Eraser,
-  Undo2,
-  Redo2,
   Loader2,
   ExternalLink,
   LayoutTemplate,
@@ -250,11 +248,6 @@ export default function RichTextEditor({
     disabled?: boolean;
   }
 
-  const groupUndo: ToolBtn[] = [
-    { key: "undo", title: "撤销", icon: <Undo2 className="h-4 w-4" />, onClick: () => exec("undo") },
-    { key: "redo", title: "重做", icon: <Redo2 className="h-4 w-4" />, onClick: () => exec("redo") },
-  ];
-
   const groupFormat: ToolBtn[] = [
     { key: "bold", title: "加粗", icon: <Bold className="h-4 w-4" />, onClick: () => exec("bold"), active: active.bold },
     { key: "italic", title: "斜体", icon: <Italic className="h-4 w-4" />, onClick: () => exec("italic"), active: active.italic },
@@ -283,12 +276,9 @@ export default function RichTextEditor({
   );
 
   return (
-    <div className="rich-editor rounded-xl border border-wechat-border bg-wechat-white dark:border-white/10 dark:bg-[#232328]">
+    <div className="rich-editor overflow-hidden rounded-xl border border-wechat-border bg-wechat-white dark:border-white/10 dark:bg-[#232328]">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-wechat-border bg-wechat-white px-2 py-1.5 dark:border-white/10 dark:bg-[#232328]">
-        {/* 撤销 / 重做 */}
-        <div className="flex items-center gap-0.5">{groupUndo.map(renderBtn)}</div>
-        <Divider />
+      <div className="flex flex-wrap items-center gap-1 rounded-t-xl border-b border-wechat-border bg-wechat-white px-2 py-1.5 dark:border-white/10 dark:bg-[#232328]">
         {/* 加粗 / 斜体 / 下划线 / 删除线 */}
         <div className="flex items-center gap-0.5">{groupFormat.map(renderBtn)}</div>
         <Divider />
@@ -376,7 +366,10 @@ export default function RichTextEditor({
             type="button"
             title="表情"
             onMouseDown={preventBlur}
-            onClick={() => setShowEmoji((v) => !v)}
+            onClick={() => {
+              saveSelection();
+              setShowEmoji((v) => !v);
+            }}
             className="flex h-8 w-8 items-center justify-center rounded text-wechat-text transition-colors hover:bg-wechat-hover dark:text-gray-200 dark:hover:bg-white/10"
           >
             <Smile className="h-4 w-4" />
@@ -403,8 +396,9 @@ export default function RichTextEditor({
         contentEditable
         suppressContentEditableWarning
         onInput={handleInput}
-        onKeyUp={refreshActive}
-        onMouseUp={refreshActive}
+        onKeyUp={() => { saveSelection(); refreshActive(); }}
+        onMouseUp={() => { saveSelection(); refreshActive(); }}
+        onBlur={saveSelection}
         onPaste={handlePaste}
         data-placeholder={placeholder}
         data-empty="true"

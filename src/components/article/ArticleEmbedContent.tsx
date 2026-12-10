@@ -248,6 +248,10 @@ export default function ArticleEmbedContent({
     const prepareImage = (img: HTMLImageElement) => {
       if (img.classList.contains("article-image-ready")) return;
 
+      // 延迟加载 + 异步解码，避免长文里大量图片同时抢带宽
+      if (!img.getAttribute("loading")) img.setAttribute("loading", "lazy");
+      img.setAttribute("decoding", "async");
+
       let raf = 0;
       const show = () => {
         raf = requestAnimationFrame(() => {
@@ -373,7 +377,7 @@ export default function ArticleEmbedContent({
         }
         if (seg.kind === "video") {
           return (
-            <VideoPlayer key={i} video={seg.payload} postId={postId} refreshTarget="source" />
+            <VideoPlayer key={i} video={seg.payload} postId={postId} refreshTarget="source" minimal fullWidth />
           );
         }
         if (seg.kind === "douban") {
@@ -383,7 +387,7 @@ export default function ArticleEmbedContent({
         }
         if (seg.kind === "article") {
           return (
-            <ArticleEmbedCard key={i} article={seg.payload} className="my-3 max-w-none" />
+            <ArticleEmbedCard key={i} article={seg.payload} />
           );
         }
         return (

@@ -76,7 +76,7 @@ function VideoInfoBar({ video }: { video: PostVideo }) {
       rel="noopener noreferrer"
       title="点击查看原视频"
       onClick={(e) => e.stopPropagation()}
-      className="mt-1.5 flex items-center gap-1.5 text-[12px] text-wechat-time transition-colors hover:text-wechat-text"
+      className="video-info-link mt-1.5 flex items-center gap-1.5 text-[12px] text-wechat-time transition-[color,transform,opacity] duration-200 ease-out hover:text-wechat-text"
     >
       {content}
     </a>
@@ -104,9 +104,11 @@ interface VideoPlayerProps {
   refreshTarget?: "post" | "source";
   /** 首页动态：无播放器控件，静音自动播放，点击打开预览 */
   minimal?: boolean;
+  /** 文章正文：视频占满正文宽度，不再用 300/360px 的小卡片 */
+  fullWidth?: boolean;
 }
 
-export default function VideoPlayer({ video, postId, refreshTarget = "post", minimal = false }: VideoPlayerProps) {
+export default function VideoPlayer({ video, postId, refreshTarget = "post", minimal = false, fullWidth = false }: VideoPlayerProps) {
   const [modalOpen, setModalOpen] = useState(false);
   // local state：Modal 解析成功后更新，让卡片信息跟着刷新
   const [videoData, setVideoData] = useState<PostVideo>(video);
@@ -125,7 +127,7 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
     const isBilibili = /bilibili\.com|player\.bilibili/i.test(src);
     if (!isBilibili) return null;
 
-    return <BilibiliEmbed rawSrc={src} video={video} />;
+    return <BilibiliEmbed rawSrc={src} video={video} fullWidth={fullWidth} />;
   }
 
   // ── 解析视频：尝试内联自动播放，URL 失效则回退到封面+弹窗 ──
@@ -138,6 +140,7 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
           refreshTarget={refreshTarget}
           paused={modalOpen}
           minimal={minimal}
+          fullWidth={fullWidth}
           onOpenModal={() => setModalOpen(true)}
           onRefreshed={handleRefreshed}
         />
@@ -156,7 +159,7 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
   // ── 上传/直链视频：内联播放（URL 不过期），点击可打开预览 ──
   return (
     <>
-      <InlineVideo video={videoData} onPreview={() => setModalOpen(true)} minimal={minimal} />
+      <InlineVideo video={videoData} onPreview={() => setModalOpen(true)} minimal={minimal} fullWidth={fullWidth} />
       {modalOpen && (
         <VideoPlayerModal
           video={videoData}
@@ -170,7 +173,7 @@ export default function VideoPlayer({ video, postId, refreshTarget = "post", min
 }
 
 /** 上传/直链视频的内联播放器（使用 CustomVideoPlayer 统一体验） */
-function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPreview?: () => void; minimal: boolean }) {
+function InlineVideo({ video, onPreview, minimal, fullWidth = false }: { video: PostVideo; onPreview?: () => void; minimal: boolean; fullWidth?: boolean }) {
   const directUrl = toAbsoluteUrl(video.url || "");
   const cover = video.cover ? toAbsoluteUrl(video.cover) : undefined;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -182,7 +185,7 @@ function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPrevie
   }, [onPreview]);
 
   return (
-    <div ref={containerRef} className="mt-2 max-w-[300px]">
+    <div ref={containerRef} className={`mt-2 ${fullWidth ? "w-full" : "max-w-[300px]"}`}>
       <CustomVideoPlayer
         src={directUrl}
         poster={cover}
@@ -199,7 +202,7 @@ function InlineVideo({ video, onPreview, minimal }: { video: PostVideo; onPrevie
 }
 
 /** B 站嵌入：进入视口时加载带 autoplay=1 的 iframe，离开时暂停（重新加载 autoplay=0） */
-function BilibiliEmbed({ rawSrc, video }: { rawSrc: string; video: PostVideo }) {
+function BilibiliEmbed({ rawSrc, video, fullWidth = false }: { rawSrc: string; video: PostVideo; fullWidth?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { visible } = useAutoplayOnVisible(containerRef, { threshold: 0.5 });
 
@@ -219,7 +222,7 @@ function BilibiliEmbed({ rawSrc, video }: { rawSrc: string; video: PostVideo }) 
   }, [rawSrc, visible]);
 
   return (
-    <div ref={containerRef} className="mt-2 max-w-[340px] md:max-w-[500px]">
+    <div ref={containerRef} className={`mt-2 ${fullWidth ? "w-full" : "max-w-[340px] md:max-w-[500px]"}`}>
       <div
         className="relative w-full overflow-hidden rounded-lg bg-black"
         style={{ paddingBottom: "56.25%" }}
@@ -256,11 +259,12 @@ interface ParsedInlineVideoProps {
   refreshTarget: "post" | "source";
   paused?: boolean;
   minimal?: boolean;
+  fullWidth?: boolean;
   onOpenModal: () => void;
   onRefreshed: (fresh: PostVideo) => void;
 }
 
-function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minimal = false, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
+function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minimal = false, fullWidth = false, onOpenModal, onRefreshed }: ParsedInlineVideoProps) {
   const rawUrl = unwrapVideoProxy(toAbsoluteUrl(video.url || ""));
   // 解析视频直接使用平台远程直链，不经过本站代理，避免占用服务器带宽。
   // 直链过期时，下面的自动 refresh 会重新解析一次。
@@ -270,6 +274,10 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
   const [fallbackToThumbnail, setFallbackToThumbnail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [coverRatio, setCoverRatio] = useState<number | null>(null);
+  const [mediaRatio, setMediaRatio] = useState<number | null>(null);
+  const effectiveRatio = mediaRatio || coverRatio || 16 / 9;
+  const portrait = effectiveRatio < 1;
   const retriedRef = useRef(false);
   const lastUrlRef = useRef(video.url || "");
   const { visible } = useAutoplayOnVisible(containerRef);
@@ -348,7 +356,16 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
 
   if (fallbackToThumbnail || !directUrl) {
     return (
-      <div ref={containerRef} className="mt-2 max-w-[300px] md:max-w-[360px]">
+      <div
+        ref={containerRef}
+        className={`mt-2 ${
+          fullWidth
+            ? "w-full"
+            : portrait
+              ? "max-w-[230px] md:max-w-[270px]"
+              : "max-w-[300px] md:max-w-[360px]"
+        }`}
+      >
         <button
           type="button"
           onClick={refreshing ? undefined : onOpenModal}
@@ -361,7 +378,13 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
               src={cover}
               alt={video.title || "视频封面"}
               className="w-full object-cover"
-              style={{ aspectRatio: "16 / 9" }}
+              style={{ aspectRatio: coverRatio ? String(coverRatio) : "16 / 9" }}
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setCoverRatio(img.naturalWidth / img.naturalHeight);
+                }
+              }}
             />
           ) : (
             <div
@@ -389,12 +412,23 @@ function ParsedInlineVideo({ video, postId, refreshTarget, paused = false, minim
   }
 
   return (
-    <div ref={containerRef} className="mt-2 max-w-[300px] md:max-w-[360px]">
+    <div
+      ref={containerRef}
+      className={`mt-2 ${
+        fullWidth
+          ? "w-full"
+          : portrait
+            ? "max-w-[230px] md:max-w-[270px]"
+            : "max-w-[300px] md:max-w-[360px]"
+      }`}
+    >
       <CustomVideoPlayer
         src={directUrl}
         poster={cover}
         autoPlay={false}
         muted
+        aspectRatio={mediaRatio || undefined}
+        onAspectRatio={(ratio) => setMediaRatio(ratio)}
         onLoaded={() => setLoaded(true)}
         onError={refreshAfterError}
         onStalled={refreshAfterError}
