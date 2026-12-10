@@ -4,7 +4,7 @@ import { replaceEmojiShortcodes } from "../utils/emoji";
 
 /** 邮件头像统一走本站代理，确保 WeAvatar/Cravatar 和默认头像策略与前台一致 */
 export function avatarUrl(email: string, size: number = 80): string {
-  const origin = (process.env.PUBLIC_API_ORIGIN || "https://admin.kanle.net").replace(/\/$/, "");
+  const origin = (process.env.PUBLIC_API_ORIGIN || "https://api.kanle.net").replace(/\/$/, "");
   return `${origin}/api/avatar?email=${encodeURIComponent(email || "")}&size=${size}`;
 }
 
@@ -236,13 +236,12 @@ async function buildEmailVars(
   // 邮件里的上传头像需要浏览器可访问的绝对地址。
   // kanle.net 的 /uploads 由后端域名提供，不能直接用前台域名拼。
   const configuredAssetOrigin =
-    process.env.BACKEND_PUBLIC_URL ||
-    process.env.BACKEND_URL ||
+    process.env.PUBLIC_MEDIA_ORIGIN ||
     process.env.EMAIL_ASSET_ORIGIN;
   const assetOrigin = (
     configuredAssetOrigin ||
     (/^(https?:\/\/)?([a-z0-9-]+\.)?kanle\.net$/i.test(domain)
-      ? "https://admin.kanle.net"
+      ? "https://img.kanle.net"
       : domain)
   ).replace(/\/$/, "");
 

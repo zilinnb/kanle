@@ -46,9 +46,8 @@ function wrapCoverUrl(cover: string): string {
   try {
     const parsed = new URL(cover);
     if (!ALLOWED_HOSTS.some((h) => parsed.hostname === h)) return cover;
-    // 前后端分离部署时返回绝对代理地址，避免浏览器把 /api/... 解析到前端域名。
-    const apiOrigin = (process.env.PUBLIC_API_ORIGIN || "").replace(/\/$/, "");
-    return `${apiOrigin}/api/douban/proxy?url=${encodeURIComponent(cover)}`;
+    // 返回相对路径，由前端统一按 API 域名解析，避免写死旧域名。
+    return `/api/douban/proxy?url=${encodeURIComponent(cover)}`;
   } catch {
     return cover;
   }

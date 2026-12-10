@@ -110,7 +110,11 @@ app.use("/uploads", (req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   next();
 });
-app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
+// API 域只提供 API；生产环境媒体统一走 img.kanle.net（Nginx 静态站）。
+// 本地开发未配置 PUBLIC_MEDIA_ORIGIN 时仍由后端提供 /uploads，方便调试。
+if (!process.env.PUBLIC_MEDIA_ORIGIN) {
+  app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
+}
 
 // Health check
 app.get("/api/health", (_req, res) => {
